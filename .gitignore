@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.exe
+*.data
+*.log
+*.aclip
+*.actema
+.env
+runtime/
+assets/
+dist/
