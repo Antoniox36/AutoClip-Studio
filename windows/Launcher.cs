@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 [assembly: AssemblyTitle("AutoClip Studio")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 class Launcher {
  [STAThread] static int Main(string[] args) {
   try {

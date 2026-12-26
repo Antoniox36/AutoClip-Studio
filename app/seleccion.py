@@ -13,7 +13,7 @@ class Moments(QDialog):
         layout=QVBoxLayout(self);layout.setContentsMargins(22,20,22,20);layout.setSpacing(14)
         title=QLabel('Momentos sugeridos');title.setObjectName('brand');layout.addWidget(title)
         duration,_,levels,cues,warning=data
-        summary=f'{stamp(round(duration*1000))[:8]}   /   '+('Voz en español' if cues else 'Sonido sin voz reconocida' if levels.max()>.001 else 'Sin sonido detectable')
+        summary=f'{stamp(round(duration*1000))[:8]}   /   '+('Voz reconocida' if cues else 'Sonido sin voz reconocida' if levels.max()>.001 else 'Sin sonido detectable')
         label=QLabel(summary+'   ·   '+(warning or 'Análisis local del vídeo original'));label.setObjectName('tag');layout.addWidget(label)
         row=QHBoxLayout();layout.addLayout(row)
         self.kind=QComboBox();self.kind.addItems(['Automático','Conversación','Imagen y sonido'])

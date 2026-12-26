@@ -34,11 +34,11 @@ def visual(src,stop):
     if not result:raise ValueError('No se encontraron imágenes para analizar.')
     return np.asarray(result)
 
-def recognize(folder,buf,stop):
+def recognize(folder,buf,stop,language):
     with wave.open(str(folder/'audio.wav'),'wb') as w:
         w.setparams((1,2,16000,0,'NONE','NONE'));w.writeframes(buf)
     for device in ('cuda','cpu'):
-        with sp.Popen([PY,'-s','-X','utf8',Path(__file__).with_name('subtitulos.py'),'audio.wav',device],
+        with sp.Popen([PY,'-s','-X','utf8',Path(__file__).with_name('subtitulos.py'),'audio.wav',device,language],
                       cwd=folder,stderr=sp.PIPE,creationflags=HIDDEN) as proc:
             while True:
                 try:err=proc.communicate(timeout=.3)[1];break
@@ -49,7 +49,7 @@ def recognize(folder,buf,stop):
             if b'No se detect' in err:return []
     raise RuntimeError('Transcripción no disponible')
 
-def analyze(src,report=lambda x:None,stop=lambda:False):
+def analyze(src,report=lambda x:None,stop=lambda:False,language="es"):
     report('Analizando movimiento y cambios de plano…')
     delta=visual(src,stop)
     duration=len(delta)/RATE
@@ -68,8 +68,8 @@ def analyze(src,report=lambda x:None,stop=lambda:False):
         def process():
             nonlocal warning
             if warning or not block or max(power[offset*RATE:],default=0)<.001:return
-            report(f'Transcripción en español · minuto {offset//60+1} de {math.ceil(duration/60)}')
-            try:rows=recognize(Path(tmp),block,stop)
+            report(f'Transcripción local · minuto {offset//60+1} de {math.ceil(duration/60)}')
+            try:rows=recognize(Path(tmp),block,stop,language)
             except (RuntimeError,FileNotFoundError):
                 warning='No se pudo transcribir. Se usaron imagen y sonido.';return
             for a,b,words in rows:
@@ -120,10 +120,13 @@ def rank(data,mode=0,seconds=0):
                     if end-a>=size-1:break
                 msg=' '.join(parts)
                 if len(msg.split())<2:continue
-                hook=bool(re.search(r'[¿?¡!]|(?:\b(?:cómo|por qué|error|secreto|resultado|problema|solución|truco|consejo|clave|primero)\b)',text,re.I))
+                hook=bool(re.search(r'[¿?¡!]|(?:\b(?:cómo|por qué|error|secreto|resultado|problema|solución|truco|consejo|clave|primero|how|why|mistake|secret|result|problem|solution|trick|tip|key|first)\b)',text,re.I))
                 density=min(1,spoken/max(1,end-a))
                 fit=min(1,(end-a)/size)
                 quality=25+18*density+16*fit+18*hook+9*msg.endswith(('.','?','!'))+10*stats(a,end)[0]
+                # Avoid repetitive transcript loops being chosen as highlights.
+                tokens=re.findall(r'\w+',msg.casefold())
+                if len(tokens)>=10 and len(set(tokens))/len(tokens)<.32:quality*=.4
                 title=' '.join(text.split()[:11])+('…' if len(text.split())>11 else '')
                 reason='Pregunta y contexto' if '?' in text or '¿' in text else 'Frase destacada' if hook else 'Conversación'
                 offer(max(0,a-.2),min(duration,max(a+1.2,end+.28)),quality,title,reason,True)

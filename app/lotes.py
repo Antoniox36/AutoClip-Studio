@@ -5,6 +5,7 @@ from PySide6.QtCore import QThread,Signal,Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QTableWidget,QTableWidgetItem,
     QHeaderView,QPushButton,QFileDialog,QProgressBar,QMessageBox,QCheckBox,QAbstractItemView)
 from studio import render,stamp
+from motor import Speech
 from acabado import record
 from sonido import DEFAULT
 from momentos import FF
@@ -21,6 +22,10 @@ def folder(base,project):
     raise OSError('Elige otro nombre de proyecto.')
 
 def produce(src,items,root,style,mode,notify=lambda *_:None,stop=lambda:False):
+    with Speech() as speech:
+        return _produce(src,items,root,style,mode,notify,stop,speech)
+
+def _produce(src,items,root,style,mode,notify,stop,speech):
     records=[]
     for i,item in enumerate(items):
         if stop():break
@@ -31,7 +36,7 @@ def produce(src,items,root,style,mode,notify=lambda *_:None,stop=lambda:False):
             with tempfile.TemporaryDirectory(dir=root) as tmp:
                 output=Path(tmp)/(name+'.mp4')
                 render(src,output,a,d,item.get('script',''),item['subs'],style,item.get('edited'),settings=item.get('settings',DEFAULT),
-                    visual=item.get("visual"),trim=item.get('trim',False),mode=mode,progress=lambda s:notify(i,s))
+                    speech=speech,allow_empty=True,language=item.get('language','es'),visual=item.get('visual'),trim=item.get('trim',False),mode=mode,progress=lambda s:notify(i,s))
                 notify(i,'Verificando')
                 r=sp.run([FF,'-v','error','-xerror','-i',output,'-map','0:v:0','-map','0:a?',
                           '-f','null','-'],capture_output=True,creationflags=sp.CREATE_NO_WINDOW)
@@ -39,7 +44,7 @@ def produce(src,items,root,style,mode,notify=lambda *_:None,stop=lambda:False):
                 srt=output.with_suffix('.srt')
                 output.rename(root/output.name)
                 if srt.exists():srt.rename(root/srt.name)
-                record.update(estado='Listo',archivo=output.name)
+                record.update(estado='Listo',archivo=output.name,idioma=item.get('language','es'),subtitulos=(root/srt.name).exists())
         except Exception as error:
             record.update(estado='Error',detalle=str(error)[-350:])
         records.append(record)
@@ -55,11 +60,11 @@ class Worker(QThread):
         except Exception as e:self.result=e
 
 class Batch(QDialog):
-    def __init__(self,parent,rows,data):
+    def __init__(self,parent,rows,data,continuous=False):
         super().__init__(parent)
         self.setWindowTitle('AutoClip Studio · Producción por lotes')
         self.resize(1080,550)
-        self.busy=False;self.rows=rows
+        self.busy=False;self.rows=rows;self.continuous=continuous
         layout=QVBoxLayout(self);layout.setContentsMargins(22,20,22,20);layout.setSpacing(13)
         head=QLabel('Cola de exportación');head.setObjectName('brand');layout.addWidget(head)
         line=QHBoxLayout();layout.addLayout(line)
@@ -67,7 +72,7 @@ class Batch(QDialog):
         self.project=QLineEdit(parent.src.stem[:42])
         self.project.setStyleSheet('background:#242737;padding:8px;border-radius:6px')
         line.addWidget(self.project,1)
-        self.captions=QCheckBox('Subtitular voz detectada');self.captions.setChecked(parent.subs.isChecked());line.addWidget(self.captions)
+        self.captions=QCheckBox('Subtítulos · '+parent.language.currentText());self.captions.setChecked(parent.subs.isChecked() and (not continuous or any(x[5] for x in rows)));line.addWidget(self.captions)
         note=QLabel('Doble clic en un título para cambiar el nombre. Escribe un guion por fila o deja el campo vacío para usar el audio original.')
         note.setObjectName('dim');layout.addWidget(note)
         self.table=t=QTableWidget(len(rows),5)
@@ -78,7 +83,7 @@ class Batch(QDialog):
         self.voice=[]
         for i,(_,a,d,title,_,spoken) in enumerate(rows):
             self.voice.append(spoken or any(x<a+d and y>a for x,y,_ in data[3]))
-            for j,v in enumerate((title,stamp(round(a*1000))[:10],f'{d:.1f} s','En espera','')):
+            for j,v in enumerate((title,stamp(round(a*1000)),f'{d:g} s','En espera','')):
                 cell=QTableWidgetItem(v)
                 if j in (1,2,3):cell.setFlags(cell.flags() & ~Qt.ItemIsEditable)
                 t.setItem(i,j,cell)
@@ -99,9 +104,9 @@ class Batch(QDialog):
         p=self.parent();items=[]
         for i,(_,a,d,title,_,_) in enumerate(self.rows):
             script=self.table.item(i,4).text().strip()
-            trim=p.trim.isChecked() and (self.voice[i] or bool(script))
-            edited=p.cache.get((p.src,a,d,script,trim)+(p.sound[:2] if script else ()),(None,None))[1]
-            items.append(dict(start=a,length=d,title=self.table.item(i,0).text().strip() or title,
+            trim=not self.continuous and p.trim.isChecked() and (self.voice[i] or bool(script))
+            edited=None if self.continuous else p.cache.get((p.src,a,d,script,trim,p.language.currentData())+(p.sound[:2] if script else ()),(None,None))[1]
+            items.append(dict(language=p.language.currentData(),start=a,length=d,title=self.table.item(i,0).text().strip() or title,
                 script=script,visual=p.visual(),subs=self.captions.isChecked() and (self.voice[i] or bool(script)),edited=edited,trim=trim,settings=p.sound))
         self.worker=Worker(self)
         self.worker.args=(p.src,items,self.root,p.settings(),p.mode.currentIndex())

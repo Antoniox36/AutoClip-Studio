@@ -5,7 +5,7 @@ FONTS={'Segoe UI':'segoeuib.ttf','Arial':'arialbd.ttf','Arial Black':'ariblk.ttf
 PRESETS={'Podcast':('Segoe UI','#68F2CF',88),'Gaming':('Arial Black','#FFE35D',84),'Educativo':('Calibri','#95CDFF',90)}
 def clock(ms):
     t=round(ms/10)
-    return f'0:{t//6000:02}:{t//100%60:02}.{t%100:02}'
+    return f'{t//360000:01}:{t//6000%60:02}:{t//100%60:02}.{t%100:02}'
 def write_ass(folder,cues,style=None):
     name,color,size,y,animate,upper=style or (*PRESETS['Podcast'],1420,True,False)
     bgr=color[5:7]+color[3:5]+color[1:3]

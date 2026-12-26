@@ -2,6 +2,7 @@ from pathlib import Path
 import json,os,re
 from PySide6.QtWidgets import (QFileDialog,QDialog,QVBoxLayout,QLabel,QListWidget,QPushButton,QMessageBox,
     QMenu,QHBoxLayout,QComboBox,QSlider,QTabWidget,QWidget,QFrame,QAbstractSpinBox,QSizePolicy)
+from partes import split_video
 from PySide6.QtGui import QIcon,QPixmap,QColor,QPainter,QShortcut,QKeySequence,QDesktopServices
 from PySide6.QtCore import Qt,QUrl,QSize
 from PySide6.QtSvg import QSvgRenderer
@@ -59,13 +60,13 @@ class Workspace:
         if path:self.logochange(path)
     def menu_actions(self):
         menu=QMenu(self)
-        for label,fn,shortcut in [('Abrir proyecto',lambda:self.load_doc(False),'Ctrl+O'),('Guardar proyecto',lambda:self.save_doc(False),'Ctrl+S'),('Guardar plantilla de cliente',lambda:self.save_doc(True),'Ctrl+Shift+S'),('Aplicar plantilla',lambda:self.load_doc(True),'Ctrl+Shift+O'),('Historial de exportación',self.history,'Ctrl+H')]:
+        for label,fn,shortcut in [('Abrir proyecto',lambda:self.load_doc(False),'Ctrl+O'),('Guardar proyecto',lambda:self.save_doc(False),'Ctrl+S'),('Guardar plantilla de cliente',lambda:self.save_doc(True),'Ctrl+Shift+S'),('Aplicar plantilla',lambda:self.load_doc(True),'Ctrl+Shift+O'),('Dividir vídeo completo',lambda:split_video(self),'Ctrl+D'),('Historial de exportación',self.history,'Ctrl+H')]:
             action=menu.addAction(label)
             action.triggered.connect(lambda checked=False,f=fn: f() if not self.busy else None)
             action.setShortcut(QKeySequence(shortcut));self.addAction(action)
         self.project.setMenu(menu)
     def snapshot(self,template):
-        data=dict(version=10,template=template,style=self.settings(),preset=self.preset.currentText(),visual=self.visual(),
+        data=dict(version=11,language=self.language.currentData(),template=template,style=self.settings(),preset=self.preset.currentText(),visual=self.visual(),
             sound=(*self.sound[:-1],'' if template else self.sound[-1]),mode=self.mode.currentIndex(),subs=self.subs.isChecked(),trim=self.trim.isChecked())
         if not template:
             data.update(source=str(self.src),start=self.start.value(),length=self.length.value(),script=self.script.toPlainText(),cues=self.cache.get(self.key(),(None,None))[1])
@@ -89,7 +90,7 @@ class Workspace:
             self.status.setText('Cargado   /   '+Path(name).name)
         except Exception as e:QMessageBox.warning(self,'No se pudo abrir',str(e))
     def restore(self,d,template):
-        if d['version'] not in (9,10) or d['template']!=template:raise ValueError('Tipo de archivo incompatible.')
+        if d['version'] not in (9,10,11) or d['template']!=template:raise ValueError('Tipo de archivo incompatible.')
         font,color,size,y,animate,upper=d['style']
         logo,corner,opacity,transition,look=d['visual']
         v,s,vol,music,mvol,clean,title=d['sound']
@@ -103,7 +104,7 @@ class Workspace:
         self.soundlabel.setText(list(VOICES)[list(VOICES.values()).index(v)].split(' ·')[0]+f'  /  {s:.2f} ×  /  '+(Path(music).name[:15] if music else 'Sin música'))
         self.preset.setCurrentText(d['preset']);self.face.setCurrentText(font);self.sizebar.setValue(size);self.heightbar.setValue(y)
         self.color=color;self.paintcolor();self.motion.setChecked(animate);self.upper.setChecked(upper)
-        self.subs.setChecked(d['subs']);self.trim.setChecked(d['trim']);self.mode.setCurrentIndex(d['mode'])
+        self.language.setCurrentIndex(max(0,self.language.findData(d.get('language','es'))));self.subs.setChecked(d['subs']);self.trim.setChecked(d['trim']);self.mode.setCurrentIndex(d['mode'])
         self.logochange(logo);self.corner.setCurrentIndex(corner);self.alpha.setValue(opacity)
         self.transition.setCurrentIndex(transition);self.look.setCurrentIndex(look)
         if not template:self.cache[self.key()]=(None,d['cues'])

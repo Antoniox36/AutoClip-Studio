@@ -1,3 +1,4 @@
+from motor import Speech
 from recursos import WORK,worker,encoder
 from pathlib import Path
 import os, subprocess as sp, tempfile, json
@@ -34,7 +35,7 @@ def keep_ranges(ff,opts):
     if not spans:raise ValueError('No hay suficiente audio para recortar las pausas.')
     return spans
 
-def render(src,out,start,length,script,captions=False,style=None,edited=None,prepare=False,trim=False,mode=0,progress=lambda s:None,settings=DEFAULT,visual=None):
+def render(src,out,start,length,script,captions=False,style=None,edited=None,prepare=False,trim=False,mode=0,progress=lambda s:None,settings=DEFAULT,visual=None,language="es",speech=None,allow_empty=False):
     src=str(Path(src).resolve())
     out=str(Path(out).resolve())
     srt=Path(out).with_suffix('.srt')
@@ -44,7 +45,7 @@ def render(src,out,start,length,script,captions=False,style=None,edited=None,pre
         import imageio_ffmpeg
         ff=imageio_ffmpeg.get_ffmpeg_exe()
     if Path(out).exists(): raise ValueError("Elige un nombre nuevo para evitar sobrescribir archivos.")
-    if not (0<=start and 0<length<=60): raise ValueError("Usa un inicio positivo o cero y una duración de hasta 60 segundos.")
+    if not (0<=start and 0<length<=86400): raise ValueError("Usa un inicio positivo o cero y una duración de hasta 24 horas.")
     with tempfile.TemporaryDirectory() as tmp:
         args=[ff,'-v','error','-n','-ss',str(start),'-t',str(length),'-i',src]
         if script:
@@ -88,13 +89,13 @@ def render(src,out,start,length,script,captions=False,style=None,edited=None,pre
             audio+=['-i',wav if script else src,'-t',str(length),'-vn','-ac','1','-ar','16000','voz16.wav']
             if sp.run(audio,**opts).returncode:
                 raise ValueError('No se pudo leer el audio. Comprueba el vídeo o desactiva los subtítulos.')
-            python=worker('asr')
-            for device in ('cuda','cpu'):
-                r=sp.run([python,'-s','-X','utf8',ROOT/'subtitulos.py','voz16.wav',device],**opts)
-                if not r.returncode: break
-                if b'No se detect' in r.stderr or device=='cpu':
-                    raise RuntimeError(r.stderr.decode(errors='replace')[-500:])
+            if speech is not None:device=speech.read(tmp,language)
+            else:
+                with Speech() as session:device=session.read(tmp,language)
             edited=json.loads((Path(tmp)/"words.json").read_text(encoding="utf8"))
+            if not edited:
+                if not allow_empty:raise ValueError('No se detectó voz. Elige otro fragmento o desactiva los subtítulos.')
+                captions=False;device=''
         args=sound(ff,args,opts,src,start,length,script,settings)
         if settings[-1]:
             heading(tmp,settings[-1])

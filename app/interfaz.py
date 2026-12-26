@@ -10,6 +10,7 @@ from acabado import decorate,record
 from momentos import analyze
 from seleccion import Moments
 from lotes import Batch
+from partes import split_video
 from sonido import DEFAULT,VOICES
 from mezclador import Mixer
 from encuadre import framing,MODES
@@ -63,7 +64,7 @@ class Studio(Workspace,QWidget):
         from PySide6.QtGui import QFontDatabase
         for fontfile in ("segoeui.ttf","segoeuib.ttf","seguisb.ttf","seguisym.ttf"):
             QFontDatabase.addApplicationFont(str(Path(os.environ["WINDIR"])/"Fonts"/fontfile))
-        self.setWindowTitle('AutoClip Studio   ·   1.0')
+        self.setWindowTitle('AutoClip Studio   ·   1.1')
         self.setWindowIcon(icon('logo'))
         self.src=work/'media09/intro.mp4'
         self.busy=False
@@ -123,10 +124,10 @@ QToolTip{color:white;background:#242a3a;padding:6px}
         head=row(outer)
         mark=label(head,'');mark.setPixmap(icon('logo').pixmap(36,36))
         label(head,' AutoClip Studio','brand')
-        label(head,'  1.0   ','tag')
+        label(head,'  1.1   ','tag')
         self.project=button(head,'Proyecto',lambda:None);self.project.setIcon(icon('menu'));self.project.setObjectName('ghost')
         self.menu_actions()
-        self.hist=button(head,'Historial',self.history);self.hist.setIcon(icon('time'));self.hist.setObjectName('ghost')
+        self.hist=button(head,'Dividir',lambda:split_video(self));self.hist.setIcon(icon('plus'));self.hist.setToolTip('Dividir vídeo completo · Ctrl+D');self.hist.setObjectName('ghost')
         head.addStretch()
         self.recent=None
         self.scan=button(head,'Buscar momentos',self.search)
@@ -154,7 +155,7 @@ QToolTip{color:white;background:#242a3a;padding:6px}
         self.mode.setToolTip('Automático sigue rostros compatibles con 9:16. Para juegos, pantallas o grupos muy separados, usa Plano completo.')
         self.mode.currentIndexChanged.connect(self.updateview)
         fields=row(left)
-        for attr,title,value,maximum in [('start','Inicio (s)',0,86400),('length','Duración (s)',11,60)]:
+        for attr,title,value,maximum in [('start','Inicio (s)',0,86400),('length','Duración (s)',11,86400)]:
             l=QVBoxLayout();fields.addLayout(l);label(l,title)
             w=add(l,QDoubleSpinBox());w.setDecimals(1);w.setRange(0 if attr=='start' else 1,maximum);w.setValue(value)
             setattr(self,attr,w)
@@ -196,7 +197,12 @@ QToolTip{color:white;background:#242a3a;padding:6px}
         def check(text,on):
             w=add(right,QCheckBox(text));w.setChecked(on);w.toggled.connect(self.updateview);return w
         self.subs=check('Incrustar y guardar SRT',True)
-        label(right,'Estilo','title')
+        self.language=add(right,QComboBox())
+        for title,code in [('Español','es'),('Inglés','en'),('Detectar idioma','auto'),('Inglés → español','en-es')]:
+            self.language.addItem(title,code)
+        self.language.setToolTip('Idioma del audio original. Inglés → español traduce subtítulos y SRT sin cambiar la voz. Los guiones propios se conservan.')
+        self.language.currentIndexChanged.connect(self.updateview)
+
         self.preset=add(right,QComboBox());self.preset.addItems(list(PRESETS))
         label(right,'Tipografía')
         self.face=add(right,QComboBox());self.face.addItems(list(FONTS))
@@ -220,7 +226,7 @@ QToolTip{color:white;background:#242a3a;padding:6px}
         self.length.valueChanged.connect(self.updateview)
         self.script.textChanged.connect(self.updateview)
         right.addStretch()
-        self.status=label(outer,'Listo   ·   Transcripción local en español   /   '+('NVIDIA NVENC' if codec(ff)=='h264_nvenc' else 'CPU · H.264'))
+        self.status=label(outer,'Listo   ·   Transcripción local   /   '+('NVIDIA NVENC' if codec(ff)=='h264_nvenc' else 'CPU · H.264'))
         self.status.setWordWrap(True)
         self.progress=QProgressBar()
         self.progress.setRange(0,0);self.progress.setFixedHeight(4)
@@ -240,8 +246,9 @@ QToolTip{color:white;background:#242a3a;padding:6px}
             self.image.setMinimumHeight(245)
             self.setStyleSheet(self.styleSheet()+"QPushButton,QComboBox,QDoubleSpinBox{padding:6px;font-size:13px} QLabel#dim,QCheckBox{font-size:12px}")
         if geo.width()<1030:
-            self.hist.setText('');self.hist.setToolTip('Historial · Ctrl+H')
+            self.hist.setText('Dividir');self.hist.setIcon(type(self.hist.icon())())
             self.project.setToolTip('Proyecto')
+            if geo.width()<850:self.scan.setText('Momentos');self.export.setText('Exportar')
             self.tabs.setMinimumWidth(216)
         if geo.width()<970:
             tabs=QTabWidget()
@@ -306,7 +313,7 @@ QToolTip{color:white;background:#242a3a;padding:6px}
     def resizeEvent(self,e):
         super().resizeEvent(e);self.rescale()
     def key(self):
-        return (self.src,self.start.value(),self.length.value(),self.script.toPlainText().strip(),self.trim.isChecked())+(self.sound[:2] if self.script.toPlainText().strip() else ())
+        return (self.src,self.start.value(),self.length.value(),self.script.toPlainText().strip(),self.trim.isChecked(),self.language.currentData())+(self.sound[:2] if self.script.toPlainText().strip() else ())
     def lock(self,busy):
         self.busy=busy;self.progress.setVisible(busy)
         for w in self.findChildren(QFrame,'panel'):w.setEnabled(not busy)
@@ -318,13 +325,13 @@ QToolTip{color:white;background:#242a3a;padding:6px}
             stat=self.src.stat()
         except OSError:
             QMessageBox.warning(self,'AutoClip','Vuelve a seleccionar el vídeo.');return
-        key=(self.src,stat.st_size,stat.st_mtime_ns)
+        key=(self.src,stat.st_size,stat.st_mtime_ns,self.language.currentData())
         if self.recent and self.recent[0]==key:
             self.showmoments(self.recent[1]);return
         self.scan_key=key
         self.lock(True);self.cancel.show();self.scan.hide()
         self.status.setText('Analizando el archivo completo…')
-        job=Job(lambda:analyze(key[0],job.progress.emit,job.isInterruptionRequested))
+        job=Job(lambda:analyze(key[0],job.progress.emit,job.isInterruptionRequested,key[3]))
         self.job=job
         job.progress.connect(self.status.setText)
         job.ready.connect(self.scanned);job.start()
@@ -365,11 +372,11 @@ QToolTip{color:white;background:#242a3a;padding:6px}
         path=Path(self.scratch.name)/('preview'+str(len(list(Path(self.scratch.name).glob('*.mp4'))))+'.mp4')
         captions=self.subs.isChecked()
         self.lock(True)
-        self.status.setText('Preparando el reproductor…'+('   ·   Transcribiendo en español' if captions else ''))
+        self.status.setText('Preparando el reproductor…'+('   ·   Subtítulos: '+self.language.currentText() if captions else ''))
         self.pending=path
         mode=self.mode.currentIndex()
         sound=self.sound;visual=self.visual()
-        self.job=Job(lambda:render(key[0],path,*key[1:4],captions,edited=cues,prepare=True,trim=key[4],mode=mode,settings=sound,visual=visual))
+        self.job=Job(lambda:render(key[0],path,*key[1:4],captions,edited=cues,prepare=True,language=key[5],trim=key[4],mode=mode,settings=sound,visual=visual))
         self.job.ready.connect(self.prepared);self.job.start()
     def prepared(self,result):
         self.lock(False)
@@ -397,7 +404,8 @@ QToolTip{color:white;background:#242a3a;padding:6px}
         mode=self.mode.currentIndex()
         trim=self.trim.isChecked()
         sound=self.sound;visual=self.visual()
-        self.job=Job(lambda:render(*args,trim=trim,mode=mode,settings=sound,visual=visual));self.job.ready.connect(self.done);self.job.start()
+        language=self.language.currentData()
+        self.job=Job(lambda:render(*args,language=language,trim=trim,mode=mode,settings=sound,visual=visual));self.job.ready.connect(self.done);self.job.start()
     def done(self,result):
         self.lock(False)
         if isinstance(result,Exception):
@@ -421,7 +429,7 @@ def main():
         def verify():
             if hasattr(w,'pix') and not w.pix.isNull():
                 w.grab().save(str(STATE/'prueba.png'))
-                (STATE/'prueba.txt').write_text('OK 1.0 '+codec(ff))
+                (STATE/'prueba.txt').write_text('OK 1.1 '+codec(ff))
                 w.close()
             else:QTimer.singleShot(250,verify)
         QTimer.singleShot(800,verify);QTimer.singleShot(30000,app.quit)

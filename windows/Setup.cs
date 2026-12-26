@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.IO.Compression;
 using System.Drawing;
@@ -8,12 +8,12 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 [assembly: AssemblyTitle("Instalar AutoClip Studio")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 class Setup : Form {
  static readonly string baseDir=AppDomain.CurrentDomain.BaseDirectory;
- static readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AutoClipStudio","1.0");
- static readonly string[] packs={"AutoClip.data","Programa.data"};
- static readonly string[] hashes={"DATAHASH","APPHASH"};
+ static readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AutoClipStudio","1.1");
+ static readonly string[] packs={"AutoClip.data","Programa.data","Nvidia.data"};
+ static readonly string[] hashes={"DATAHASH","APPHASH","GPUHASH"};
  Label state; Button action; CheckBox desktop;ProgressBar bar;bool busy,finished;
  public Setup() {
   Text="AutoClip Studio  ·  Instalación";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -21,8 +21,8 @@ class Setup : Form {
   BackColor=Color.FromArgb(17,21,30);ForeColor=Color.White;FormBorderStyle=FormBorderStyle.FixedDialog;
   MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   Controls.Add(new Label{Text="AUTOCLIP    /    WINDOWS  x64",ForeColor=Color.Aquamarine,Left=30,Top=24,Width=480,Height=24});
-  Controls.Add(new Label{Text="AutoClip Studio 1.0",Font=new Font("Segoe UI",21,FontStyle.Bold),Left=26,Top=52,Width=510,Height=50});
-  state=new Label{Text="Instalación local para tu cuenta. Deja 4 GB libres.\n"+home,Left=30,Top=112,Width=508,Height=76};
+  Controls.Add(new Label{Text="AutoClip Studio 1.1",Font=new Font("Segoe UI",21,FontStyle.Bold),Left=26,Top=52,Width=510,Height=50});
+  state=new Label{Text="Instalación local. Deja 4 GB libres. "+(File.Exists(Path.Combine(baseDir,"Nvidia.data"))?"Voz: NVIDIA":"Voz: CPU")+"\n"+home,Left=30,Top=112,Width=508,Height=76};
   desktop=new CheckBox{Left=30,Top=187,Width=490,Height=29,Text="Crear acceso directo en el escritorio",Checked=true};
   bar=new ProgressBar{Left=30,Top=235,Width=508,Height=8};
   action=new Button{Text="Instalar",BackColor=Color.Aquamarine,ForeColor=Color.FromArgb(10,29,32),FlatStyle=FlatStyle.Flat,Left=326,Top=270,Width=212,Height=44};
@@ -38,9 +38,10 @@ class Setup : Form {
   string temp=target+"-tmp-"+Guid.NewGuid().ToString("N").Substring(0,8);
   Directory.CreateDirectory(temp);
   for(int j=0;j<packs.Length;j++){
-   notify(j==0?3:91,"Comprobando "+packs[j]+"…");
+   if(j==2 && !File.Exists(Path.Combine(baseDir,packs[j])))continue;
+   notify(j==0?3:(j==1?91:96),"Comprobando "+packs[j]+"…");
    using(var reader=File.OpenRead(Path.Combine(baseDir,packs[j]))){
-    using(var sha=SHA256.Create())if(BitConverter.ToString(sha.ComputeHash(reader)).Replace("-","")!=hashes[j])throw new InvalidDataException("El paquete no coincide con el instalador. Usa los tres archivos de la misma versión.");
+    using(var sha=SHA256.Create())if(BitConverter.ToString(sha.ComputeHash(reader)).Replace("-","")!=hashes[j])throw new InvalidDataException("El paquete no coincide con el instalador. Usa archivos de la misma versión.");
     reader.Position=0;
     using(var archive=new ZipArchive(reader,ZipArchiveMode.Read)){
      int k=0;long done=0;
@@ -52,7 +53,7 @@ class Setup : Form {
       Directory.CreateDirectory(Path.GetDirectoryName(file));
       using(var input=entry.Open())using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write))input.CopyTo(output);
       bytes+=entry.Length;
-      if(++k%30==0 || entry.Length>5000000)notify(j==0?8+(int)(80*bytes/done):95,"Instalando componentes locales…\n"+k+" / "+archive.Entries.Count);
+      if(++k%30==0 || entry.Length>5000000)notify(j==0?8+(int)(80*bytes/done):(j==1?95:98),"Instalando componentes locales…\n"+k+" / "+archive.Entries.Count);
      }
     }
    }
@@ -62,7 +63,7 @@ class Setup : Form {
  }
  static void Link(string path){
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-  dynamic link=shell.CreateShortcut(Path.Combine(path,"AutoClip Studio 1.0.lnk"));
+  dynamic link=shell.CreateShortcut(Path.Combine(path,"AutoClip Studio 1.1.lnk"));
   link.TargetPath=Path.Combine(home,"AutoClip.exe");link.WorkingDirectory=home;link.IconLocation=link.TargetPath+",0";link.Save();
  }
  async void Run(object s,EventArgs e){

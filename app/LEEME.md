@@ -1,4 +1,17 @@
-# AutoClip Studio 1.0
+# AutoClip Studio 1.1
+
+## Dividir un vídeo completo
+
+Pulsa **Dividir** o **Ctrl+D**. Elige segundos por clip (60 por defecto) o número de partes. Con 600 segundos obtienes 10 partes de un minuto. Un resto más corto se incluye por defecto y puedes excluirlo. Con número de partes se reparte todo, redondeando al milisegundo. Los cortes reales dependen de la precisión de la duración del archivo y de los fotogramas. Revisa los nombres y elige una carpeta. Cada lote guarda un Resumen.json.
+
+La división parte del segundo cero, ignora los silencios a recortar y los tiempos y guion del editor individual. Utiliza el encuadre, mezcla y estilo activos. Para no recortar los lados selecciona Plano completo. Se puede narrar cada fila por separado. Hasta 5000 partes por lote. En clips sin habla detectada se guarda solo el vídeo. Consulta los errores por fila antes de cerrar.
+
+## Idioma y traducción
+
+En Subtítulos selecciona Español, Inglés, Detectar idioma (transcripción original) o Inglés → español. Esta última opción mantiene el audio y traduce los subtítulos incrustados y el SRT. Revisa nombres propios, cifras y sincronía antes de entregar. El tiempo de cada palabra traducida se estima dentro de la frase. Para traducir deja el guion vacío y activa los subtítulos. Los guiones escritos sustituyen la voz y conservan su texto. Se guarda el idioma en proyectos y plantillas. Proyectos 0.9 y 1.0 abren en español.
+
+La detección, traducción y generación de voz se ejecutan localmente. El instalador base usa CPU para la transcripción. Para acelerarla coloca Nvidia.data en la carpeta del instalador antes de instalar en un equipo compatible. La codificación NVENC es independiente. Los vídeos largos pueden requerir mucho espacio y memoria, especialmente en el editor con previsualización. Para sesiones largas conviene dividir primero.
+
 
 Abre AutoClip.exe o el acceso directo de AutoClip Studio. La demo de carrera carga con narración y música. Selecciona tu vídeo para empezar un trabajo propio. El deslizador central explora el original. Usa Reproducir y editar para comprobar el clip procesado y aplicar correcciones.
 
@@ -37,11 +50,11 @@ Elige la carpeta de destino. Se crea una subcarpeta nueva con fecha y hora. Los 
 
 Abre Abrir.cmd y selecciona un vídeo. Pulsa Buscar momentos para analizar todo el archivo original, incluso si elegiste antes un recorte corto. Puedes cancelar desde la barra superior. El análisis es local y se reutiliza para el mismo archivo mientras no analices otro.
 
-Automático combina voz en español, actividad visual y sonido. Conversación busca frases completas, preguntas y respuestas. Imagen y sonido prioriza movimiento, cambios de plano y sonido sin exigir rostros ni narración. Los puntos son una comparación de señales, no una predicción de audiencia. El análisis muestrea cuatro imágenes por segundo y puede omitir eventos fugaces.
+Automático combina la voz detectada, actividad visual y sonido. Conversación busca frases completas, preguntas y respuestas. Imagen y sonido prioriza movimiento, cambios de plano y sonido sin exigir rostros ni narración. Los puntos son una comparación de señales, no una predicción de audiencia. El análisis muestrea cuatro imágenes por segundo y puede omitir eventos fugaces.
 
 Elige duración adaptable o un objetivo aproximado de 15, 30, 45 o 60 segundos. Pulsa Usar recorte para ajustar los tiempos en la ventana principal o Reproducir y revisar para abrir el editor. El programa activa subtítulos cuando hay voz detectada o narración personalizada. Sin voz desactiva los subtítulos y el recorte de silencios. La narración personalizada no se borra al elegir una sugerencia.
 
- El ejemplo inicial permite practicar. Define el inicio y una duración máxima de 60 segundos. La narración opcional sustituye el audio. Elige el encuadre antes de revisar el vídeo.
+ El ejemplo inicial permite practicar. Define el inicio y una duración de hasta 24 horas. La narración opcional sustituye el audio. Elige el encuadre antes de revisar el vídeo.
 
 Automático analiza seis imágenes por segundo con YuNet y suaviza los movimientos del recorte. Si las caras detectadas caben juntas, intenta conservarlas en el encuadre. Si están separadas o faltan durante varios fotogramas, usa el plano completo. No identifica al hablante. Las caras pequeñas, ocultas o a contraluz pueden pasar inadvertidas.
 
