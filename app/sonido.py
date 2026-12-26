@@ -69,12 +69,15 @@ def sound(ff,args,opts,src,start,length,script,settings):
     if r.returncode:raise ValueError('Comprueba la pista de sonido. '+r.stderr.decode(errors='replace')[-260:])
     return [ff,'-v','error','-n','-ss',str(start),'-t',str(length),'-i',src,'-i','mezcla.wav','-map','0:v:0','-map','1:a:0']
 
-def heading(tmp,title):
+def heading(tmp,title,canvas=(1080,1920)):
+    W,H=canvas
     title=' '.join(title.split()).replace('\\','').replace('{','').replace('}','')[:58]
     font=min(95,1650//max(1,len(title))) if len(title)<26 else 57
     from estilos import write_ass
-    write_ass(Path(tmp),[],('Segoe UI','#FFFFFF',font,330,False,False))
+    write_ass(Path(tmp),[],('Segoe UI','#FFFFFF',font,330,False,False),canvas)
     file=Path(tmp)/'clip.ass'
     header=file.read_text(encoding='utf-8-sig').replace('WrapStyle: 2','WrapStyle: 0')
     header+=r'Dialogue: 0,0:00:00.00,0:00:04.20,Main,,75,75,0,,{\move(540,385,540,340,0,300)\fad(250,420)}'+title+'\n'
+    header=header.replace('540,385,540,340',f'{W//2},{round(H*.20)},{W//2},{round(H*.177)}')
     (Path(tmp)/'titulo.ass').write_text(header,encoding='utf-8-sig')
+

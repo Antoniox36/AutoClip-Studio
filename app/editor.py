@@ -5,6 +5,8 @@ from PySide6.QtWidgets import (QDialog,QLabel,QPushButton,QSlider,QVBoxLayout,QH
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QMessageBox,QFileDialog)
 from studio import phrase,as_srt,stamp
 from pathlib import Path
+from linea import Timeline,clock
+from montaje import rearrange
 
 def retime(a,b,text,original=None):
     parts=text.split()
@@ -16,12 +18,12 @@ def retime(a,b,text,original=None):
     return [a,b,[[a+(b-a)*i//len(parts),(' ' if i else '')+p] for i,p in enumerate(parts)]]
 
 class Editor(QDialog):
-    def __init__(self,parent,path,cues,style):
+    def __init__(self,parent,path,cues,style,parts=None):
         super().__init__(parent)
         self.setWindowTitle('AutoClip Studio   /   Revisar clip')
-        self.resize(980,min(665,parent.height()))
+        self.resize(min(1120,max(810,parent.width()-40)),min(770,parent.height()))
         self.original=cues or []
-        self.result_cues=None
+        self.result_cues=None;self.result_parts=None;self.closing=False;self.ended=False
         self.theme=style
         self.dirty=False
         self.frame=None
@@ -36,22 +38,22 @@ class Editor(QDialog):
         def button(row,name,fn):
             w=QPushButton(name);w.setAutoDefault(False);w.clicked.connect(fn);row.addWidget(w);return w
         head=QHBoxLayout();outer.addLayout(head)
-        title=QLabel('Revisar subtítulos' if cues else 'Revisar vídeo');title.setObjectName('brand')
+        title=QLabel('Montaje y subtítulos' if cues else 'Montaje');title.setObjectName('brand')
         head.addWidget(title);head.addStretch()
         button(head,'Cerrar',self.reject)
         if cues:
             button(head,'Guardar SRT',self.save_srt)
-            button(head,'Aplicar cambios',self.apply).setObjectName('primary')
+        button(head,'Aplicar cambios',self.apply).setObjectName('primary')
         body=QHBoxLayout();outer.addLayout(body,1);body.setSpacing(18)
         self.screen=QLabel('Cargando…');self.screen.setAlignment(Qt.AlignCenter)
         self.screen.setStyleSheet('background:#090a10;border-radius:10px')
-        self.screen.setMinimumSize(250,320)
+        self.screen.setMinimumSize(200,180)
         self.screen.setSizePolicy(self.screen.sizePolicy().Policy.Ignored,self.screen.sizePolicy().Policy.Ignored)
         body.addWidget(self.screen,4)
         self.table=QTableWidget(0,3)
         if cues:
             side=QVBoxLayout();body.addLayout(side,7)
-            side.addWidget(QLabel('Selecciona una fila para ir a la frase. Doble clic para editar.'))
+            side.addWidget(QLabel('Tiempos del clip original · Doble clic para editar.'))
             t=self.table
             t.setHorizontalHeaderLabels(['Inicio (s)','Fin (s)','Texto'])
             t.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
@@ -69,18 +71,24 @@ class Editor(QDialog):
             button(tools,'Eliminar',self.remove)
             tools.addStretch()
             button(tools,'Restaurar',self.reset)
-            helptext=QLabel('Los tiempos se cuentan desde el inicio del recorte. Si cambia el número de palabras, el resaltado se reparte dentro de la frase.')
+            helptext=QLabel('La pista violeta muestra las frases. El SRT sigue los cortes. Si cambias el texto doblado, aplica y vuelve a abrir para escuchar la nueva voz.')
             helptext.setWordWrap(True);helptext.setObjectName('dim');side.addWidget(helptext)
         self.message=QLabel('');self.message.setObjectName('tag');outer.addWidget(self.message)
         row=QHBoxLayout();outer.addLayout(row)
         self.play=button(row,'Reproducir',self.toggle)
         self.play.setMinimumWidth(108)
-        self.seek=QSlider(Qt.Horizontal);row.addWidget(self.seek,1)
-        self.time=QLabel('00:00.0 / 00:00.0');row.addWidget(self.time)
+        self.time=QLabel();row.addWidget(self.time);row.addStretch()
         self.mute=button(row,'Silenciar',self.sound)
-        self.seek.sliderMoved.connect(self.player.setPosition)
-        self.seek.sliderReleased.connect(lambda:self.player.setPosition(self.seek.value()))
-        self.seek.valueChanged.connect(self.scrub)
+        self.track=Timeline(self,parts);outer.addWidget(self.track)
+        self.track.seek.connect(self.seek_source)
+        self.track.modified.connect(self.on_edit)
+        self.track.hint.connect(self.message.setText)
+        tools=QHBoxLayout();outer.addLayout(tools);tools.setSpacing(5)
+        for name,code in [('Cortar','split'),('Inicio aquí','in'),('Fin aquí','out'),('←','left'),('→','right'),('Quitar','delete'),('Deshacer','undo'),('Todo','reset')]:
+            w=button(tools,name,lambda _,op=code:self.track.edit(op))
+            w.setToolTip({'left':'Mover el segmento a la izquierda','right':'Mover el segmento a la derecha','reset':'Restaurar el montaje completo','delete':'Quitar el segmento seleccionado'}.get(code,name))
+            w.setStyleSheet('padding:6px 9px')
+        self.player.mediaStatusChanged.connect(self.media_state)
         self.player.durationChanged.connect(self.duration)
         self.player.positionChanged.connect(self.tick)
         self.player.playbackStateChanged.connect(lambda _:self.play.setText('Pausa' if self.playing() else 'Reproducir'))
@@ -88,7 +96,9 @@ class Editor(QDialog):
         self.player.setSource(QUrl.fromLocalFile(str(path.resolve())))
         self.duration(self.player.duration())
     def duration(self,n):
-        self.seek.setRange(0,n)
+        first=not self.track.parts
+        self.track.load(n)
+        if first and self.track.parts:self.player.setPosition(self.track.position)
         self.changed(initial=True)
         self.tick(self.player.position())
     def insert(self,i,cue):
@@ -115,7 +125,7 @@ class Editor(QDialog):
         if not initial:self.dirty=True
         try:self.cues=self.rows();self.message.setText('Cambios pendientes' if self.dirty else '')
         except ValueError as e:self.cues=[];self.message.setText(str(e))
-        self.draw()
+        self.track.cues=self.cues;self.track.update();self.draw()
     def add(self):
         if not self.valid():return
         pos=self.player.position()
@@ -134,44 +144,73 @@ class Editor(QDialog):
         if QMessageBox.question(self,'Restaurar','¿Descartar los cambios de esta revisión?')!=QMessageBox.Yes:return
         self.table.blockSignals(True);self.table.setRowCount(0)
         for c in self.original:self.insert(self.table.rowCount(),c)
-        self.table.blockSignals(False);self.dirty=False;self.changed(initial=True)
+        self.table.blockSignals(False);self.changed()
     def valid(self):
         self.changed(initial=True)
         return bool(self.cues)
     def apply(self):
-        if self.valid():self.result_cues=self.cues;self.accept()
+        if not self.track.parts:return
+        if self.original and not self.valid():return
+        self.result_cues=self.cues if self.original else None
+        self.result_parts=None if self.track.parts==[[0,self.track.source]] else self.track.parts
+        self.accept()
     def save_srt(self):
         if not self.valid():return
         dest=QFileDialog.getSaveFileName(self,'Guardar copia','Subtítulos.srt','Subtítulos (*.srt)')[0]
         if dest:
             try:
-                with Path(dest).open('x',encoding='utf8') as f:f.write(as_srt(self.cues))
+                with Path(dest).open('x',encoding='utf8') as f:f.write(as_srt(rearrange(self.cues,self.track.parts)))
                 self.message.setText('SRT guardado. Aplica los cambios para exportarlos en el vídeo.')
             except OSError as e:self.message.setText('Usa un nombre nuevo. '+str(e)[:90])
     def reject(self):
         if self.dirty and QMessageBox.question(self,'Cerrar','¿Salir sin aplicar las correcciones?')!=QMessageBox.Yes:return
         super().reject()
     def done(self,r):
-        self.player.stop();self.player.setSource(QUrl());super().done(r)
+        self.closing=True;self.player.stop();self.player.setSource(QUrl());super().done(r)
     def playing(self):return self.player.playbackState()==QMediaPlayer.PlayingState
     def toggle(self):
         if self.playing():self.player.pause()
         else:
-            if self.player.position()>=self.player.duration():self.player.setPosition(0)
+            if not self.track.parts:return
+            if self.ended:self.track.select(0)
+            elif not self.track.parts[self.track.current][0]<=self.player.position()<self.track.parts[self.track.current][1]:
+                self.track.select(self.track.current)
+            self.ended=False
             self.player.play()
     def sound(self):
         self.audio.setMuted(not self.audio.isMuted())
         self.mute.setText('Activar audio' if self.audio.isMuted() else 'Silenciar')
-    def scrub(self,v):
-        if not self.seek.isSliderDown():self.player.setPosition(v)
+    def on_edit(self):
+        self.dirty=True
+        self.message.setText(f'{len(self.track.parts)} segmentos · {clock(self.track.total())} · Cambios pendientes')
+    def seek_source(self,ms):
+        self.player.pause();self.ended=False;self.player.setPosition(ms)
+        self.tick(ms)
     def jump(self,i,*_):
-        self.player.pause()
-        if i<len(self.cues):self.player.setPosition(self.cues[i][0])
+        if i>=len(self.cues):return
+        a,b,_=self.cues[i]
+        for j,(x,y) in enumerate(self.track.parts):
+            if a<y and b>x:
+                self.track.current=j;self.seek_source(max(x,a));return
+        self.message.setText('Esta frase está fuera del montaje.')
+    def media_state(self,state):
+        if not self.closing and state==QMediaPlayer.EndOfMedia and not self.ended:
+            self.advance()
+    def advance(self):
+        t=self.track
+        if t.current+1>=len(t.parts):
+            self.ended=True;self.player.pause()
+            if t.parts:t.position=t.parts[-1][1];t.update()
+        else:
+            t.current+=1
+            self.player.setPosition(t.parts[t.current][0]);self.player.play()
     def tick(self,pos):
-        if not self.seek.isSliderDown():
-            self.seek.blockSignals(True);self.seek.setValue(pos);self.seek.blockSignals(False)
-        fmt=lambda n:stamp(n)[3:10].replace(',','.')
-        self.time.setText(fmt(pos)+' / '+fmt(self.player.duration()))
+        if self.closing:return
+        t=self.track
+        if t.parts:
+            t.position=pos;t.update()
+            self.time.setText(clock(t.output_time())+' / '+clock(t.total())+'    ·    Origen '+clock(pos))
+            if self.playing() and pos>=t.parts[t.current][1] and not self.ended:self.advance()
         self.draw()
     def received(self,frame):
         if frame.isValid():self.frame=frame.toImage();self.draw()
@@ -188,15 +227,15 @@ class Editor(QDialog):
                 self.active=i;self.table.selectRow(i)
             name,color,size,y,_,upper=self.theme
             texts=[w.strip().upper() if upper else w.strip() for _,w in words]
-            font=QFont(name);font.setBold(True);font.setPixelSize(round(size*.42))
+            font=QFont(name);font.setBold(True);font.setPixelSize(max(1,round(size*.84*min(pix.width(),pix.height())/1080)))
             m=QFontMetricsF(font)
             width=lambda t:m.horizontalAdvance(' '.join(t))
             k=len(texts)
-            if width(texts)>428 and k>1:k=min(range(1,k),key=lambda j:max(width(texts[:j]),width(texts[j:])))
+            if width(texts)>pix.width()*.8 and k>1:k=min(range(1,k),key=lambda j:max(width(texts[:j]),width(texts[j:])))
             lines=[texts[:k]]+([texts[k:]] if k<len(texts) else [])
-            scale=min(1,438/max(1,max(map(width,lines))))
+            scale=min(1,pix.width()*.81/max(1,max(map(width,lines))))
             painter=QPainter(pix);painter.setRenderHint(QPainter.Antialiasing)
-            painter.translate(270,y/2);painter.scale(scale,scale)
+            painter.translate(pix.width()/2,y*pix.height()/1920);painter.scale(scale,scale)
             j=0
             for l,line in enumerate(lines):
                 x=-width(line)/2

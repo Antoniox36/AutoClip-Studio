@@ -36,7 +36,7 @@ def _produce(src,items,root,style,mode,notify,stop,speech):
             with tempfile.TemporaryDirectory(dir=root) as tmp:
                 output=Path(tmp)/(name+'.mp4')
                 render(src,output,a,d,item.get('script',''),item['subs'],style,item.get('edited'),settings=item.get('settings',DEFAULT),
-                    speech=speech,allow_empty=True,language=item.get('language','es'),visual=item.get('visual'),trim=item.get('trim',False),mode=mode,progress=lambda s:notify(i,s))
+                    fmt=item.get('fmt',(0,0)),dub=item.get('dub',False),speech=speech,allow_empty=True,language=item.get('language','es'),visual=item.get('visual'),trim=item.get('trim',False),mode=mode,progress=lambda s:notify(i,s))
                 notify(i,'Verificando')
                 r=sp.run([FF,'-v','error','-xerror','-i',output,'-map','0:v:0','-map','0:a?',
                           '-f','null','-'],capture_output=True,creationflags=sp.CREATE_NO_WINDOW)
@@ -90,7 +90,7 @@ class Batch(QDialog):
         layout.addWidget(t)
         self.bar=QProgressBar();self.bar.setRange(0,len(rows));self.bar.setValue(0)
         self.bar.setFormat('%v / %m');layout.addWidget(self.bar)
-        self.status=QLabel('Cada lote se guarda en una carpeta nueva.');self.status.setWordWrap(True);layout.addWidget(self.status)
+        self.status=QLabel(parent.format_label() + (' · Doblaje activo en filas con voz sin guion propio.' if parent.dub.isChecked() else ' · Se guarda en una carpeta nueva.'));self.status.setWordWrap(True);layout.addWidget(self.status)
         bottom=QHBoxLayout();layout.addLayout(bottom);bottom.addStretch()
         self.cancel=QPushButton('Cerrar');self.cancel.clicked.connect(self.reject);bottom.addWidget(self.cancel)
         self.go=QPushButton('Elegir carpeta y exportar');self.go.setObjectName('primary');self.go.clicked.connect(self.begin);bottom.addWidget(self.go)
@@ -106,7 +106,7 @@ class Batch(QDialog):
             script=self.table.item(i,4).text().strip()
             trim=not self.continuous and p.trim.isChecked() and (self.voice[i] or bool(script))
             edited=None if self.continuous else p.cache.get((p.src,a,d,script,trim,p.language.currentData())+(p.sound[:2] if script else ()),(None,None))[1]
-            items.append(dict(language=p.language.currentData(),start=a,length=d,title=self.table.item(i,0).text().strip() or title,
+            items.append(dict(fmt=p.output_format(),dub=p.dub.isChecked() and not script and self.voice[i],language=p.language.currentData(),start=a,length=d,title=self.table.item(i,0).text().strip() or title,
                 script=script,visual=p.visual(),subs=self.captions.isChecked() and (self.voice[i] or bool(script)),edited=edited,trim=trim,settings=p.sound))
         self.worker=Worker(self)
         self.worker.args=(p.src,items,self.root,p.settings(),p.mode.currentIndex())

@@ -7,8 +7,11 @@ from recursos import WORK
 folder=WORK/'kokoro'
 voice,speed=sys.argv[1:]
 engine=Kokoro(str(folder/'kokoro-v1.0.onnx'),str(folder/'voices-v1.0.bin'))
-text=Path('guion.txt').read_text(encoding='utf8')
-chunks=[s.strip() for s in re.split(r'(?<=[.?!…])\s+|\n+',text) if s.strip()]
+if Path('doblaje.json').exists():
+    chunks=json.loads(Path('doblaje.json').read_text(encoding='utf8'))
+else:
+    text=Path('guion.txt').read_text(encoding='utf8')
+    chunks=[s.strip() for s in re.split(r'(?<=[.?!…])\s+|\n+',text) if s.strip()]
 rate=24000
 samples=[np.zeros(round(.26*rate),np.float32)]
 intervals=[]

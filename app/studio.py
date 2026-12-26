@@ -1,4 +1,7 @@
 from motor import Speech
+from formato import dimensions,canvas,proxy,resize
+from doblaje import dub_track
+from montaje import rearrange,assemble
 from recursos import WORK,worker,encoder
 from pathlib import Path
 import os, subprocess as sp, tempfile, json
@@ -35,7 +38,7 @@ def keep_ranges(ff,opts):
     if not spans:raise ValueError('No hay suficiente audio para recortar las pausas.')
     return spans
 
-def render(src,out,start,length,script,captions=False,style=None,edited=None,prepare=False,trim=False,mode=0,progress=lambda s:None,settings=DEFAULT,visual=None,language="es",speech=None,allow_empty=False):
+def render(src,out,start,length,script,captions=False,style=None,edited=None,prepare=False,trim=False,mode=0,progress=lambda s:None,settings=DEFAULT,visual=None,language="es",speech=None,allow_empty=False,fmt=(0,0),dub=False,parts=None):
     src=str(Path(src).resolve())
     out=str(Path(out).resolve())
     srt=Path(out).with_suffix('.srt')
@@ -44,6 +47,10 @@ def render(src,out,start,length,script,captions=False,style=None,edited=None,pre
     if not ff:
         import imageio_ffmpeg
         ff=imageio_ffmpeg.get_ffmpeg_exe()
+    size=dimensions(fmt,ff,src)
+    layout=canvas(size)
+    if dub and script:raise ValueError('Vacía el guion manual para doblar el audio original.')
+    if dub:language='en-es'
     if Path(out).exists(): raise ValueError("Elige un nombre nuevo para evitar sobrescribir archivos.")
     if not (0<=start and 0<length<=86400): raise ValueError("Usa un inicio positivo o cero y una duración de hasta 24 horas.")
     with tempfile.TemporaryDirectory() as tmp:
@@ -80,9 +87,18 @@ def render(src,out,start,length,script,captions=False,style=None,edited=None,pre
                 script=''
                 start=0
                 args=[ff,'-v','error','-n','-i',src]
+        if dub:
+            import re
+            meta=sp.run([ff,'-hide_banner','-i',src],**opts).stderr
+            match=re.search(rb'Duration: (\d+):(\d+):([\d.]+)',meta)
+            if match:
+                h,m,s=map(float,match.groups())
+                length=min(length,h*3600+m*60+s-start)
+                if length<=0:raise ValueError('El inicio está fuera del vídeo.')
+            if allow_empty and b'Audio:' not in meta:dub=False;captions=False
         progress('Encuadrando')
-        vf=framing(ff,src,start,length,mode,tmp)
-        if captions and edited is None:
+        vf=framing(ff,src,start,length,2 if fmt[0]==4 else mode,tmp,size=layout)
+        if (captions or dub) and edited is None:
             progress('Transcribiendo')
             audio=[ff,'-v','error']
             if not script: audio+=['-ss',str(start)]
@@ -95,14 +111,17 @@ def render(src,out,start,length,script,captions=False,style=None,edited=None,pre
             edited=json.loads((Path(tmp)/"words.json").read_text(encoding="utf8"))
             if not edited:
                 if not allow_empty:raise ValueError('No se detectó voz. Elige otro fragmento o desactiva los subtítulos.')
-                captions=False;device=''
+                captions=False;dub=False;device=''
+        if dub:
+            dub_track(ff,tmp,edited,settings,length,progress)
+            script='Doblaje'
         args=sound(ff,args,opts,src,start,length,script,settings)
         if settings[-1]:
-            heading(tmp,settings[-1])
+            heading(tmp,settings[-1],layout)
             vf+=',ass=titulo.ass'
         if captions and not prepare:
-            write_ass(Path(tmp),edited,style)
-            vf+=",ass=clip.ass"
+            write_ass(Path(tmp),rearrange(edited,parts),style,layout)
+            if not parts:vf+=",ass=clip.ass"
         if visual:
             if visual[3]:
                 import re
@@ -112,10 +131,13 @@ def render(src,out,start,length,script,captions=False,style=None,edited=None,pre
                     hh,mm,ss=map(float,match.groups())
                     length=min(length,hh*3600+mm*60+ss-start)
             vf=decorate(vf,tmp,visual,length)
-        if prepare:
-            vf+=',scale=540:960'
+        vf+=resize(proxy(size) if prepare else size)
+        if parts and not prepare:
+            args,length=assemble(ff,args,vf,opts,parts,length,progress,captions)
+            edited=rearrange(edited,parts)
+            vf=None
         progress('Codificando')
-        r=sp.run(args+['-vf',vf,'-t',str(length),*encoder(ff,20),'-c:a','aac','-b:a','192k','-movflags','+faststart',out],**opts)
+        r=sp.run(args+(['-vf',vf] if vf else [])+['-t',str(length),*encoder(ff,20),'-c:a','aac','-b:a','192k','-movflags','+faststart',out],**opts)
         if r.returncode: raise RuntimeError(r.stderr.decode(errors='replace')[-600:])
         if Path(out).stat().st_size<1024:
             raise ValueError("No se generó vídeo. Comprueba el segundo de inicio.")

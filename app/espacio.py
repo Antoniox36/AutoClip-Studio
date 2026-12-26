@@ -66,10 +66,10 @@ class Workspace:
             action.setShortcut(QKeySequence(shortcut));self.addAction(action)
         self.project.setMenu(menu)
     def snapshot(self,template):
-        data=dict(version=11,language=self.language.currentData(),template=template,style=self.settings(),preset=self.preset.currentText(),visual=self.visual(),
+        data=dict(version=12,fmt=self.output_format(),dub=self.dub.isChecked(),language=self.language.currentData(),template=template,style=self.settings(),preset=self.preset.currentText(),visual=self.visual(),
             sound=(*self.sound[:-1],'' if template else self.sound[-1]),mode=self.mode.currentIndex(),subs=self.subs.isChecked(),trim=self.trim.isChecked())
         if not template:
-            data.update(source=str(self.src),start=self.start.value(),length=self.length.value(),script=self.script.toPlainText(),cues=self.cache.get(self.key(),(None,None))[1])
+            data.update(parts=self.cuts.get(self.montage_key()),source=str(self.src),start=self.start.value(),length=self.length.value(),script=self.script.toPlainText(),cues=self.cache.get(self.key(),(None,None))[1])
         return data
     def save_doc(self,template):
         ext='.actema' if template else '.aclip'
@@ -90,7 +90,7 @@ class Workspace:
             self.status.setText('Cargado   /   '+Path(name).name)
         except Exception as e:QMessageBox.warning(self,'No se pudo abrir',str(e))
     def restore(self,d,template):
-        if d['version'] not in (9,10,11) or d['template']!=template:raise ValueError('Tipo de archivo incompatible.')
+        if d['version'] not in (9,10,11,12) or d['template']!=template:raise ValueError('Tipo de archivo incompatible.')
         font,color,size,y,animate,upper=d['style']
         logo,corner,opacity,transition,look=d['visual']
         v,s,vol,music,mvol,clean,title=d['sound']
@@ -104,10 +104,18 @@ class Workspace:
         self.soundlabel.setText(list(VOICES)[list(VOICES.values()).index(v)].split(' ·')[0]+f'  /  {s:.2f} ×  /  '+(Path(music).name[:15] if music else 'Sin música'))
         self.preset.setCurrentText(d['preset']);self.face.setCurrentText(font);self.sizebar.setValue(size);self.heightbar.setValue(y)
         self.color=color;self.paintcolor();self.motion.setChecked(animate);self.upper.setChecked(upper)
+        fmt=d.get('fmt',[0,0])
+        self.shape.setCurrentIndex(fmt[0]);self.quality.setCurrentIndex(fmt[1])
+        self.dub.setChecked(False)
         self.language.setCurrentIndex(max(0,self.language.findData(d.get('language','es'))));self.subs.setChecked(d['subs']);self.trim.setChecked(d['trim']);self.mode.setCurrentIndex(d['mode'])
         self.logochange(logo);self.corner.setCurrentIndex(corner);self.alpha.setValue(opacity)
         self.transition.setCurrentIndex(transition);self.look.setCurrentIndex(look)
-        if not template:self.cache[self.key()]=(None,d['cues'])
+        self.dub.setChecked(d.get('dub',False))
+        if not template:
+            self.cache[self.key()]=(None,d['cues'])
+            self.cuts[self.montage_key()]=d.get('parts')
+            self.views.clear()
+        self.updateview()
         self.updateview()
     def history(self):
         dialog=QDialog(self);dialog.resize(735,420);dialog.setWindowTitle('Exportaciones recientes')

@@ -8,10 +8,10 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 [assembly: AssemblyTitle("Instalar AutoClip Studio")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 class Setup : Form {
  static readonly string baseDir=AppDomain.CurrentDomain.BaseDirectory;
- static readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AutoClipStudio","1.1");
+ static readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AutoClipStudio","1.2");
  static readonly string[] packs={"AutoClip.data","Programa.data","Nvidia.data"};
  static readonly string[] hashes={"DATAHASH","APPHASH","GPUHASH"};
  Label state; Button action; CheckBox desktop;ProgressBar bar;bool busy,finished;
@@ -21,7 +21,7 @@ class Setup : Form {
   BackColor=Color.FromArgb(17,21,30);ForeColor=Color.White;FormBorderStyle=FormBorderStyle.FixedDialog;
   MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
   Controls.Add(new Label{Text="AUTOCLIP    /    WINDOWS  x64",ForeColor=Color.Aquamarine,Left=30,Top=24,Width=480,Height=24});
-  Controls.Add(new Label{Text="AutoClip Studio 1.1",Font=new Font("Segoe UI",21,FontStyle.Bold),Left=26,Top=52,Width=510,Height=50});
+  Controls.Add(new Label{Text="AutoClip Studio 1.2",Font=new Font("Segoe UI",21,FontStyle.Bold),Left=26,Top=52,Width=510,Height=50});
   state=new Label{Text="Instalación local. Deja 4 GB libres. "+(File.Exists(Path.Combine(baseDir,"Nvidia.data"))?"Voz: NVIDIA":"Voz: CPU")+"\n"+home,Left=30,Top=112,Width=508,Height=76};
   desktop=new CheckBox{Left=30,Top=187,Width=490,Height=29,Text="Crear acceso directo en el escritorio",Checked=true};
   bar=new ProgressBar{Left=30,Top=235,Width=508,Height=8};
@@ -63,7 +63,7 @@ class Setup : Form {
  }
  static void Link(string path){
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-  dynamic link=shell.CreateShortcut(Path.Combine(path,"AutoClip Studio 1.1.lnk"));
+  dynamic link=shell.CreateShortcut(Path.Combine(path,"AutoClip Studio 1.2.lnk"));
   link.TargetPath=Path.Combine(home,"AutoClip.exe");link.WorkingDirectory=home;link.IconLocation=link.TargetPath+",0";link.Save();
  }
  async void Run(object s,EventArgs e){
@@ -85,3 +85,4 @@ class Setup : Form {
   Application.EnableVisualStyles();Application.Run(new Setup());return 0;
  }
 }
+

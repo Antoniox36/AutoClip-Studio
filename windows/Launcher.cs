@@ -1,10 +1,10 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 [assembly: AssemblyTitle("AutoClip Studio")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 class Launcher {
  [STAThread] static int Main(string[] args) {
   try {
@@ -24,3 +24,4 @@ class Launcher {
   } catch(Exception e){MessageBox.Show(e.Message,"AutoClip Studio",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
  }
 }
+

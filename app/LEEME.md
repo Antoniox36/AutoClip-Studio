@@ -1,4 +1,10 @@
-# AutoClip Studio 1.1
+# AutoClip Studio 1.2
+
+- **Inicio** abre proyectos, importa vídeo, busca momentos y divide en partes.
+- **Edición** ajusta el intervalo. Abre el reproductor, arrastra el cabezal, corta, mueve con las flechas o quita segmentos. Deshacer recupera el paso anterior. Todo restaura el intervalo. Aplica los cambios y guarda el proyecto. Hasta 64 segmentos por montaje individual. El monitor principal muestra la fuente. Reproduce el montaje en el editor. Los lotes usan sus propios intervalos.
+- **Voz e IA** permite doblar una narración en inglés al español con una sola voz por vídeo. Elige la voz en Voz y mezcla y deja vacío el guion. Sustituye toda la pista original, incluido el ambiente. Revisa la traducción, aplica y vuelve a abrir para escuchar los cambios. Si una frase no cabe, acórtala en el editor con idioma Inglés → español y doblaje desactivado, aplica y reactiva el doblaje.
+- **Formato** ofrece MP4 vertical, horizontal, cuadrado o 4:5 con 720 o 1080 píxeles de lado corto. Original conserva las dimensiones visibles redondeadas a píxeles pares. Los subtítulos se incrustan y se guardan en SRT cuando están activados.
+
 
 ## Dividir un vídeo completo
 
