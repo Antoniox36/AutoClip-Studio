@@ -204,7 +204,7 @@ class Timeline(QWidget, Session):
             p.setBrush(QColor(color))
             p.setPen(QPen(QColor("#89ffe2"), 2) if active else Qt.NoPen)
             p.drawRoundedRect(rect, 4, 4)
-            if w > 25:
+            if w > 25 and not (y == 26 and getattr(self, "frames", []) and w > 107):
                 p.setPen(QColor("#f0f7ff"))
                 p.drawText(
                     rect.adjusted(7, 0, -3, 0),
@@ -224,6 +224,15 @@ class Timeline(QWidget, Session):
                 f"{i + 1:02d}    {clock(a)} – {clock(b)}",
                 active,
             )
+            frames = getattr(self, "frames", [])
+            if frames and b > a and (b - a) * scale > 110:
+                x = 88 + off * scale
+                n = int(((b - a) * scale - 8) // 53)
+                for j in range(n):
+                    frame = min(
+                        len(frames) - 1, int((a + j * (b - a) / n) * len(frames) / self.source)
+                    )
+                    p.drawPixmap(round(x + 4 + j * 53), 29, 51, 26, frames[frame])
             for begin, end, words in self.cues:
                 if end <= a:
                     continue

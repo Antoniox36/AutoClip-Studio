@@ -25,7 +25,9 @@ intervals = []
 for sentence in chunks:
     if len(sentence) > 310:
         raise ValueError("Divide las oraciones largas con puntos o saltos de línea.")
-    audio, sr = engine.create(sentence, voice=voice, speed=float(speed), lang="es")
+    audio, sr = engine.create(
+        sentence, voice=voice, speed=float(speed), lang="en-us" if voice.startswith("a") else "es"
+    )
     indices = np.flatnonzero(abs(audio) > 0.008)
     if not indices.size:
         raise ValueError("No se pudo sintetizar la frase.")

@@ -126,10 +126,14 @@ def transcribe(audio, device, language="es", directory=".", allow_empty=False):
             np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2").astype(np.float32) / 32768
         )
     model = load_model(device)
-    source = {"auto": None, "es": "es", "en": "en", "en-es": "en"}[language]
+    from idiomas import route
+
+    source, target = route(language)
+    task = "translate" if target == "en" else "transcribe"
     segments, info = model.transcribe(
         audio,
         language=source,
+        task=task,
         word_timestamps=True,
         condition_on_previous_text=False,
         vad_filter=True,
@@ -144,6 +148,7 @@ def transcribe(audio, device, language="es", directory=".", allow_empty=False):
         tail, _ = model.transcribe(
             audio[int(offset * 16000) :],
             language=info.language,
+            task=task,
             word_timestamps=True,
             condition_on_previous_text=False,
             vad_filter=True,

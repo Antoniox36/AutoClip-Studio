@@ -6,7 +6,6 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
@@ -15,8 +14,10 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSpinBox,
     QVBoxLayout,
+    QWidget,
 )
 
+from idiomas import voice_for
 from recursos import WORK
 from sonido import VOICES, speak
 
@@ -31,11 +32,11 @@ class TestVoice(QThread):
             self.ready.emit(e)
 
 
-class Mixer(QDialog):
+class Mixer(QWidget):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("AutoClip · Sonido y título")
-        self.resize(590, 510)
+        self.studio = parent
+
         self.setStyleSheet(
             "QSpinBox,QLineEdit{background:#252939;border:1px solid #383e50;border-radius:7px;padding:8px}"
         )
@@ -46,8 +47,8 @@ class Mixer(QDialog):
         self.busy = False
         v, s, vol, self.path, bg, clean, title = parent.sound
         l = QVBoxLayout(self)
-        l.setContentsMargins(22, 20, 22, 20)
-        l.setSpacing(12)
+        l.setContentsMargins(4, 6, 4, 6)
+        l.setSpacing(7)
 
         def label(txt, kind="dim"):
             w = QLabel(txt)
@@ -79,12 +80,17 @@ class Mixer(QDialog):
 
         label("Voz y mezcla", "brand")
         label(
-            "La narración reemplaza el audio original. Sin guion se conserva el sonido del vídeo."
+            "Para doblar, selecciona el idioma de salida en Estilo. Pulsa Aplicar para conservar la mezcla."
         )
         r = row()
         self.voice = QComboBox()
-        self.voice.addItems(list(VOICES))
-        self.voice.setCurrentIndex(list(VOICES.values()).index(v))
+        if parent.dub.isChecked():
+            lang = parent.language.currentData()
+            v = voice_for(lang, v)
+            self.voice.addItems([name for name, k in VOICES.items() if voice_for(lang, k) == k])
+        else:
+            self.voice.addItems(list(VOICES))
+        self.voice.setCurrentText(next(name for name, k in VOICES.items() if k == v))
         r.addWidget(self.voice, 1)
         self.speed = QDoubleSpinBox()
         self.speed.setRange(0.8, 1.25)
@@ -97,7 +103,7 @@ class Mixer(QDialog):
         r = row()
         self.listen = btn(r, "Escuchar voz", self.test)
         btn(r, "Detener", self.player.stop)
-        self.level = gain(r, "Voz o pista original", vol, 180)
+        self.level = gain(row(), "Volumen principal", vol, 180)
         self.info = label("La prueba usa el guion actual o una frase de ejemplo.", "tag")
         self.clean = QCheckBox("Reducir ruido constante del audio original")
         self.clean.setChecked(clean)
@@ -107,7 +113,7 @@ class Mixer(QDialog):
         btn(r, "Elegir archivo", self.pick)
         btn(r, "Órbita", lambda: self.music(str(WORK / "orbit.wav")))
         btn(r, "Quitar", lambda: self.music(""))
-        self.bg = gain(r, "Nivel", bg, 100)
+        self.bg = gain(row(), "Volumen de fondo", bg, 100)
         self.track = label("")
         self.music(self.path)
         label("Título de apertura · hasta 4,2 segundos", "title")
@@ -137,9 +143,10 @@ class Mixer(QDialog):
 
     def test(self):
         self.player.stop()
-        text = (
-            self.parent().script.toPlainText().strip()
-            or "¿Cómo se ve una aurora desde el espacio? Mira el horizonte."
+        text = self.studio.script.toPlainText().strip() or (
+            "What does an aurora look like from space?"
+            if "inglés" in self.voice.currentText()
+            else "¿Cómo se ve una aurora desde el espacio? Mira el horizonte."
         )
         self.worker = TestVoice(self)
         self.worker.args = (text, VOICES[self.voice.currentText()], self.speed.value())
@@ -166,7 +173,7 @@ class Mixer(QDialog):
         self.player.play()
         self.info.setText(
             f"Voz · {seconds:.1f} s"
-            + (" · amplía el recorte" if seconds > self.parent().length.value() else "")
+            + (" · amplía el recorte" if seconds > self.studio.length.value() else "")
         )
 
     def save(self):
@@ -179,12 +186,18 @@ class Mixer(QDialog):
             self.clean.isChecked(),
             self.title.text().strip(),
         )
-        self.accept()
+        self.studio.sound = self.config
+        self.reject()
+        self.studio.updateview()
 
-    def done(self, n):
+    def reject(self):
         if self.busy:
             return
         self.player.stop()
         self.player.setSource(QUrl())
         self.tmp.cleanup()
-        super().done(n)
+        tabs = self.studio.tabs
+        tabs.removeTab(tabs.indexOf(self))
+        self.studio.mixpanel = None
+        tabs.setCurrentIndex(0)
+        self.deleteLater()

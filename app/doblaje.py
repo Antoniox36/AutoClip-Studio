@@ -33,12 +33,14 @@ def sentences(cues):
 def dub_track(ff, tmp, cues, settings, length, progress):
     tmp = Path(tmp)
     voice, speed = settings[:2]
-    if voice not in ("ef_dora", "em_alex", "em_santa"):
-        raise ValueError("Para doblar selecciona Dora, Álex o Santa en Voz y mezcla.")
+    if voice not in ("ef_dora", "em_alex", "em_santa", "af_heart", "am_michael"):
+        raise ValueError("Selecciona una voz local compatible.")
     phrases = sentences(cues)
     if not phrases:
         raise ValueError("No se encontró texto para doblar.")
-    progress("Sintetizando voz en español")
+    progress(
+        "Sintetizando voz en inglés" if voice.startswith("a") else "Sintetizando voz en español"
+    )
     (tmp / "doblaje.json").write_text(json.dumps([s for a, b, s in phrases]), encoding="utf8")
     r = sp.run(
         [

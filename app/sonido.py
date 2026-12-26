@@ -12,6 +12,8 @@ VOICES = {
     "Dora · español": "ef_dora",
     "Álex · español": "em_alex",
     "Santa · español": "em_santa",
+    "Heart · inglés": "af_heart",
+    "Michael · inglés": "am_michael",
     "Sabina · Windows": "sabina",
 }
 DEFAULT = ("ef_dora", 1.0, 100, "", 12, False, "")

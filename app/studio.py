@@ -113,7 +113,11 @@ def render(
     if dub and script:
         raise ValueError("Vacía el guion manual para doblar el audio original.")
     if dub:
-        language = "en-es"
+        from idiomas import voice_for
+
+        if "-" not in language:
+            language = "en-es"
+        settings = (voice_for(language, settings[0]), *settings[1:])
     if Path(out).exists():
         raise ValueError("Elige un nombre nuevo para evitar sobrescribir archivos.")
     if not (0 <= start and 0 < length <= 86400):
@@ -187,7 +191,7 @@ def render(
                 script = ""
                 start = 0
                 args = [ff, "-v", "error", "-n", "-i", src]
-        if dub:
+        if dub or (allow_empty and captions and not script):
             import re
 
             meta = sp.run([ff, "-hide_banner", "-i", src], **opts).stderr

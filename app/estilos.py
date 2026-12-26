@@ -9,6 +9,16 @@ FONTS = {
     "Arial Black": "ariblk.ttf",
     "Calibri": "calibrib.ttf",
 }
+for name, file in {
+    "Georgia": "georgiab.ttf",
+    "Cambria": "cambriab.ttf",
+    "Tahoma": "tahomabd.ttf",
+    "Verdana": "verdanab.ttf",
+    "Trebuchet MS": "trebucbd.ttf",
+    "Consolas": "consolab.ttf",
+}.items():
+    if (Path(os.environ["WINDIR"]) / "Fonts" / file).is_file():
+        FONTS[name] = file
 PRESETS = {
     "Podcast": ("Segoe UI", "#68F2CF", 88),
     "Gaming": ("Arial Black", "#FFE35D", 84),

@@ -143,7 +143,7 @@ class Workspace:
 
     def snapshot(self, template):
         data = dict(
-            version=13,
+            version=14,
             ambient=self.ambient.currentData(),
             fmt=self.output_format(),
             dub=self.dub.isChecked(),
@@ -170,6 +170,9 @@ class Workspace:
         return data
 
     def save_doc(self, template):
+        if not template and self.editor.invalid:
+            self.tabs.setCurrentWidget(self.editor.caption_page)
+            return
         ext = ".actema" if template else ".aclip"
         name = QFileDialog.getSaveFileName(
             self,
@@ -207,7 +210,7 @@ class Workspace:
             QMessageBox.warning(self, "No se pudo abrir", str(e))
 
     def restore(self, d, template):
-        if d["version"] not in (9, 10, 11, 12, 13) or d["template"] != template:
+        if d["version"] not in (9, 10, 11, 12, 13, 14) or d["template"] != template:
             raise ValueError("Tipo de archivo incompatible.")
         font, color, size, y, animate, upper = d["style"]
         logo, corner, opacity, transition, look = d["visual"]
@@ -226,7 +229,7 @@ class Workspace:
             if path and (str(path).startswith(("//", "\\\\")) or not Path(path).is_file()):
                 raise ValueError("No se encontró el archivo local " + str(path))
         if not template:
-            self.framebar.setValue(0)
+            self.reset_workspace()
             self.src = Path(d["source"])
             self.filename.setToolTip(self.src.name)
             self.filename.setText(
@@ -275,6 +278,7 @@ class Workspace:
             self.cache[self.key()] = (None, d["cues"])
             self.tracks[self.montage_key()] = d.get("tracks", [])
             self.cuts[self.montage_key()] = d.get("parts")
+            self.reset_workspace()
             self.views.clear()
         self.updateview()
 

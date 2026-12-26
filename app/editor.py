@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import (
     QColor,
@@ -13,57 +11,36 @@ from PySide6.QtGui import (
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoSink
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QDialog,
-    QFileDialog,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QMessageBox,
     QPushButton,
     QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
+    QWidget,
 )
 
+from biblioteca import Zoom
+from frases import Captions
 from linea import Timeline, clock
-from montaje import rearrange
+from pistas import Session
 from sonorizar import Monitor
-from studio import as_srt, phrase
 
 
-def retime(a, b, text, original=None):
-    parts = text.split()
-    if original:
-        x, y, words = original
-        if (a, b, text) == (x, y, phrase(words)):
-            return original
-        if len(parts) == len(words):
-            return [
-                a,
-                b,
-                [
-                    [a + round((t - x) * (b - a) / max(1, y - x)), (" " if i else "") + parts[i]]
-                    for i, (t, _) in enumerate(words)
-                ],
-            ]
-    return [
-        a,
-        b,
-        [[a + (b - a) * i // len(parts), (" " if i else "") + p] for i, p in enumerate(parts)],
-    ]
-
-
-class Editor(QDialog):
-    def __init__(self, parent, path, cues, style, parts=None, tracks=()):
-        super().__init__(parent)
-        self.setWindowTitle("AutoClip Studio   /   Revisar clip")
-        self.resize(min(1120, max(810, parent.width() - 40)), min(860, parent.height()))
-        self.original = cues or []
-        self.result_cues = None
-        self.result_parts = None
+class Editor(QWidget, Captions):
+    def __init__(self, studio):
+        super().__init__(studio)
+        self.studio = studio
+        self.screen = studio.image
+        self.invalid = False
+        self.loaded = None
+        self.scope = None
+        self.version = None
         self.closing = False
         self.ended = False
-        self.theme = style
+        self.original = []
+        self.cues = []
+        self.theme = studio.settings()
         self.dirty = False
         self.frame = None
         self.active = -1
@@ -74,7 +51,7 @@ class Editor(QDialog):
         self.player.setVideoSink(self.sink)
         self.sink.videoFrameChanged.connect(self.received)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(20, 18, 20, 18)
+        outer.setContentsMargins(0, 0, 0, 0)
 
         def button(row, name, fn):
             w = QPushButton(name)
@@ -83,78 +60,47 @@ class Editor(QDialog):
             row.addWidget(w)
             return w
 
-        head = QHBoxLayout()
-        outer.addLayout(head)
-        title = QLabel("Montaje multipista" if cues else "Montaje")
-        title.setObjectName("brand")
-        head.addWidget(title)
-        head.addStretch()
-
-        if cues:
-            button(head, "Guardar SRT", self.save_srt)
-        button(head, "Cancelar", self.reject)
-        button(head, "Aplicar cambios", self.apply).setObjectName("primary")
-        body = QHBoxLayout()
-        outer.addLayout(body, 1)
-        body.setSpacing(18)
-        self.screen = QLabel("Cargando…")
-        self.screen.setAlignment(Qt.AlignCenter)
-        self.screen.setStyleSheet("background:#090a10;border-radius:10px")
-        self.screen.setMinimumSize(200, 180)
-        self.screen.setSizePolicy(
-            self.screen.sizePolicy().Policy.Ignored, self.screen.sizePolicy().Policy.Ignored
-        )
-        body.addWidget(self.screen, 4)
+        self.caption_page = QWidget()
+        self.caption_page.setObjectName("tab")
+        studio.tabs.addTab(self.caption_page, "Texto")
+        side = QVBoxLayout(self.caption_page)
+        side.setContentsMargins(0, 6, 0, 0)
+        self.generate = button(side, "Generar subtítulos", self.generate_text)
         self.table = QTableWidget(0, 3)
-        if cues:
-            side = QVBoxLayout()
-            body.addLayout(side, 7)
-            side.addWidget(QLabel("Tiempos del clip original · Doble clic para editar."))
-            t = self.table
-            t.setShowGrid(False)
-            t.verticalHeader().hide()
-            t.setAlternatingRowColors(True)
-            t.setHorizontalHeaderLabels(["Inicio (s)", "Fin (s)", "Texto"])
-            t.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-            t.verticalHeader().setDefaultSectionSize(42)
-            t.setColumnWidth(0, 78)
-            t.setColumnWidth(1, 78)
-            t.setSelectionBehavior(QAbstractItemView.SelectRows)
-            t.setSelectionMode(QAbstractItemView.SingleSelection)
-            t.setStyleSheet(
-                "QTableWidget{background:#121925;alternate-background-color:#18202d;border:none;selection-background-color:#35446a;selection-color:white} QHeaderView::section{background:#202a3b;color:#bfc5de;padding:7px;border:none} QLineEdit{background:#353957;color:white}"
-            )
-            side.addWidget(t)
-            for cue in cues:
-                self.insert(t.rowCount(), cue)
-            t.cellClicked.connect(self.jump)
-            t.cellChanged.connect(self.changed)
-            tools = QHBoxLayout()
-            side.addLayout(tools)
-            button(tools, "+ Frase", self.add)
-            button(tools, "Eliminar", self.remove)
-            tools.addStretch()
-            button(tools, "Restaurar", self.reset)
-            helptext = QLabel(
-                "Arrastra los clips para moverlos. Doble clic en audio para ajustar el volumen. Usa la regla para avanzar."
-            )
-            helptext.setWordWrap(True)
-            helptext.setObjectName("dim")
-            side.addWidget(helptext)
-        self.message = QLabel("")
-        self.message.setObjectName("tag")
-        outer.addWidget(self.message)
-        row = QHBoxLayout()
-        outer.addLayout(row)
-        self.play = button(row, "Reproducir", self.toggle)
-        self.play.setMinimumWidth(108)
-        self.time = QLabel()
-        row.addWidget(self.time)
-        row.addStretch()
-        self.mute = button(row, "Silenciar", self.sound)
-        self.track = Timeline(self, parts, tracks)
-        outer.addWidget(self.track)
-        self.track.setFocus()
+        t = self.table
+        t.setShowGrid(False)
+        t.verticalHeader().hide()
+        t.setAlternatingRowColors(True)
+        t.setHorizontalHeaderLabels(["Inicio", "Fin", "Texto"])
+        t.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        t.verticalHeader().setDefaultSectionSize(42)
+        t.setColumnWidth(0, 56)
+        t.setColumnWidth(1, 56)
+        t.setSelectionBehavior(QAbstractItemView.SelectRows)
+        t.setSelectionMode(QAbstractItemView.SingleSelection)
+        t.setStyleSheet(
+            "QTableWidget{background:#121925;alternate-background-color:#18202d;border:none;selection-background-color:#35446a;selection-color:white} QHeaderView::section{background:#202a3b;color:#bfc5de;padding:7px;border:none} QLineEdit{background:#353957;color:white}"
+        )
+        side.addWidget(t)
+        t.cellClicked.connect(self.jump)
+        t.cellChanged.connect(self.changed)
+        tools = QHBoxLayout()
+        side.addLayout(tools)
+        button(tools, "+ Frase", self.add)
+        button(tools, "Eliminar", self.remove)
+        tools.addStretch()
+        button(tools, "Restaurar", self.reset)
+        button(side, "Guardar SRT", self.save_srt)
+        self.message = studio.status
+        tools = QHBoxLayout()
+        outer.addLayout(tools)
+        self.play = button(tools, "Reproducir", self.toggle)
+        self.play.setObjectName("primary")
+        self.time = QLabel("00:00")
+        tools.addWidget(self.time)
+        self.mute = button(tools, "Silenciar", self.sound)
+        self.track = Timeline(self)
+        self.track.frames = []
         self.monitor = Monitor(self)
         self.player.playbackStateChanged.connect(lambda _: self.monitor.sync())
         self.track.setFocusPolicy(Qt.StrongFocus)
@@ -175,15 +121,10 @@ class Editor(QDialog):
         self.track.seek.connect(self.seek_source)
         self.track.modified.connect(self.on_edit)
         self.track.hint.connect(self.message.setText)
-        tools = QHBoxLayout()
-        outer.addLayout(tools)
-        tools.setSpacing(5)
-        button(tools, "+ Audio", self.monitor.add).setObjectName("primary")
         tools.addStretch()
+        button(tools, "+ Audio", self.monitor.add)
         for name, code in [
             ("Cortar", "split"),
-            ("Inicio aquí", "in"),
-            ("Fin aquí", "out"),
             ("Quitar", "delete"),
             ("Deshacer", "undo"),
             ("Rehacer", "redo"),
@@ -209,154 +150,122 @@ class Editor(QDialog):
         self.player.errorOccurred.connect(
             lambda *_: self.message.setText(self.player.errorString())
         )
-        self.player.setSource(QUrl.fromLocalFile(str(path.resolve())))
-        self.duration(self.player.duration())
 
-    def duration(self, n):
-        first = not self.track.parts
-        self.track.load(n)
-        if first and self.track.parts:
-            self.player.setPosition(self.track.position)
-        self.changed(initial=True)
-        self.tick(self.player.position())
-
-    def insert(self, i, cue):
-        a, b, w = cue
-        self.table.insertRow(i)
-        for j, v in enumerate((f"{a / 1000:.3f}", f"{b / 1000:.3f}", phrase(w))):
-            cell = QTableWidgetItem(v)
-            if j == 2:
-                cell.setData(Qt.UserRole, cue)
-            self.table.setItem(i, j, cell)
-
-    def rows(self):
-        result = []
-        for i in range(self.table.rowCount()):
-            cells = [self.table.item(i, j) for j in range(3)]
-            try:
-                a, b = (round(float(c.text().replace(",", ".")) * 1000) for c in cells[:2])
-            except (ValueError, OverflowError):
-                raise ValueError(f"Fila {i + 1} · Escribe los tiempos en segundos.")
-            text = " ".join(cells[2].text().split())
-            if not text or len(text) > 90:
-                raise ValueError(f"Fila {i + 1} · Escribe entre 1 y 90 caracteres.")
-            if a < 0 or b - a < 50 or (self.player.duration() and b > self.player.duration()):
-                raise ValueError(f"Fila {i + 1} · Revisa la duración y los límites del clip.")
-            if result and a < result[-1][1]:
-                raise ValueError(f"Fila {i + 1} · Hay frases superpuestas o fuera de orden.")
-            result.append(retime(a, b, text, cells[2].data(Qt.UserRole)))
-        return result
-
-    def changed(self, *_, initial=False):
-        if not initial:
-            self.dirty = True
-        try:
-            self.cues = self.rows()
-            self.message.setText("Cambios pendientes" if self.dirty else "")
-        except ValueError as e:
-            self.cues = []
-            self.message.setText(str(e))
-        self.track.cues = self.cues
-        self.track.update()
-        self.draw()
-
-    def add(self):
-        if not self.valid():
-            return
-        pos = self.player.position()
-        i = next((i for i, c in enumerate(self.cues) if c[1] > pos), len(self.cues))
-        if i < len(self.cues) and self.cues[i][0] <= pos:
-            i += 1
-        a = max(pos, self.cues[i - 1][1] if i else 0)
-        b = min(a + 1500, self.cues[i][0] if i < len(self.cues) else self.player.duration())
-        if b - a < 50:
-            self.message.setText("Deja un espacio libre entre frases para añadir texto.")
-            return
-        self.table.blockSignals(True)
-        self.insert(i, [a, b, [[a, "Nueva frase"]]])
-        self.table.blockSignals(False)
-        self.changed()
-        self.table.selectRow(i)
-        self.jump(i)
-
-    def remove(self):
-        i = self.table.currentRow()
-        if i >= 0 and self.table.rowCount() > 1:
-            self.table.removeRow(i)
-            self.changed()
-        else:
-            self.message.setText("Selecciona una fila y conserva al menos una frase.")
-
-    def reset(self):
-        if (
-            QMessageBox.question(self, "Restaurar", "¿Descartar los cambios de esta revisión?")
-            != QMessageBox.Yes
-        ):
-            return
-        self.table.blockSignals(True)
-        self.table.setRowCount(0)
-        for c in self.original:
-            self.insert(self.table.rowCount(), c)
-        self.table.blockSignals(False)
-        self.changed()
-
-    def valid(self):
-        self.changed(initial=True)
-        return bool(self.cues)
-
-    def apply(self):
-        if not self.track.parts:
-            return
-        if self.original and not self.valid():
-            return
-        if any(c.start >= self.track.total() for c in self.track.clips):
-            self.message.setText(
-                "Un audio quedó fuera del vídeo. Deshaz el recorte o amplía el montaje."
-            )
-            return
-        self.result_tracks = self.track.data()
-        self.result_cues = self.cues if self.original else None
-        self.result_parts = (
-            None if self.track.parts == [[0, self.track.source]] else self.track.parts
+        self.zoom = Zoom(self.track, tools)
+        outer.addWidget(self.zoom)
+        self.track.setToolTip(
+            "Arrastra para mover · Clic derecho para recortar · Doble clic en audio para volumen"
         )
-        self.accept()
+        self.track.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.track.customContextMenuRequested.connect(self.menu)
 
-    def save_srt(self):
-        if not self.valid():
-            return
-        dest = QFileDialog.getSaveFileName(
-            self, "Guardar copia", "Subtítulos.srt", "Subtítulos (*.srt)"
-        )[0]
-        if dest:
-            try:
-                with Path(dest).open("x", encoding="utf8") as f:
-                    f.write(as_srt(rearrange(self.cues, self.track.parts)))
-                self.message.setText(
-                    "SRT guardado. Aplica los cambios para exportarlos en el vídeo."
-                )
-            except OSError as e:
-                self.message.setText("Usa un nombre nuevo. " + str(e)[:90])
+    def tight(self, compact):
+        self.zoom.slider.setFixedWidth(52 if compact else 88)
+        self.setStyleSheet(
+            "QPushButton{padding:5px 6px;font-size:12px} QLabel{font-size:11px}" if compact else ""
+        )
 
-    def reject(self):
-        if (
-            self.dirty
-            and QMessageBox.question(self, "Cerrar", "¿Salir sin aplicar las correcciones?")
-            != QMessageBox.Yes
-        ):
-            return
-        super().reject()
+    def menu(self, point):
+        from PySide6.QtWidgets import QMenu
 
-    def done(self, r):
-        self.closing = True
-        self.monitor.sync()
+        menu = QMenu(self)
+        for label, op in [
+            ("Recortar inicio aquí", "in"),
+            ("Recortar fin aquí", "out"),
+            ("Restaurar vídeo", "reset"),
+        ]:
+            menu.addAction(label, lambda checked=False, op=op: self.track.edit(op))
+        menu.exec(self.track.mapToGlobal(point))
+
+    def generate_text(self):
+        self.studio.subs.setChecked(True)
+        self.studio.review(False)
+
+    def unload(self):
+        self.loaded = None
         self.player.stop()
         self.player.setSource(QUrl())
-        super().done(r)
+        self.frame = None
+        self.ended = False
+
+    def sync(self):
+        s = self.studio
+        key = s.key()
+        scope = s.montage_key()
+        if self.loaded is not None and self.loaded != s.view_key():
+            self.unload()
+        if scope != self.scope:
+            self.scope = scope
+            t = self.track
+            Session.__init__(t, s.tracks.get(scope, []))
+            t.initial = s.cuts.get(scope)
+            t.load(round(s.length.value() * 1000))
+            self.zoom.slider.setValue(1)
+            self.update_clock()
+        self.theme = s.settings()
+        if self.version != key:
+            self.version = key
+            self.populate(s.cache.get(key, (None, None))[1])
+        self.track.update()
+        if self.loaded is not None:
+            self.draw()
+
+    def populate(self, cues):
+        self.original = cues or []
+        self.table.blockSignals(True)
+        self.table.setRowCount(0)
+        for cue in self.original:
+            self.insert(self.table.rowCount(), cue)
+        self.table.blockSignals(False)
+        self.changed(initial=True)
+        self.generate.setVisible(not self.original)
+        if not self.original:
+            self.message.setText(
+                "Arrastra la regla para buscar   ·   S corta   ·   Clic derecho para recortar   ·   Ctrl+S guarda"
+            )
+        self.table.setVisible(bool(self.original))
+
+    def attach(self, path, cues, play):
+        self.populate(cues)
+        self.loaded = self.studio.view_key()
+        self.resume = play
+        self.ended = False
+        self.player.setSource(QUrl.fromLocalFile(str(path.resolve())))
+
+    def duration(self, n):
+        if not n or self.loaded is None:
+            return
+        t = self.track
+        if abs(n - t.source) > 100:
+            if t.parts == [[0, t.source]]:
+                t.parts = [[0, n]]
+                t.source = n
+            elif any(b > n + 100 for _, b in t.parts):
+                self.message.setText(
+                    "El recorte cambió la duración. Restaura el vídeo con clic derecho antes de editar."
+                )
+                self.resume = False
+        self.player.setPosition(min(n - 1, t.position))
+        if self.resume:
+            self.resume = False
+            self.player.play()
+
+    def update_clock(self):
+        t = self.track
+        self.time.setText(clock(t.output_time()) + " / " + clock(t.total()))
+
+    def shutdown(self):
+        self.closing = True
+        self.monitor.sync()
+        self.unload()
 
     def playing(self):
         return self.player.playbackState() == QMediaPlayer.PlayingState
 
     def toggle(self):
+        if self.loaded is None:
+            self.studio.review(True)
+            return
         if self.playing():
             self.player.pause()
         else:
@@ -379,12 +288,23 @@ class Editor(QDialog):
         self.mute.setText("Activar audio" if self.audio.isMuted() else "Silenciar")
 
     def on_edit(self):
-        self.dirty = True
+        t = self.track
+        self.studio.cuts[self.scope] = (
+            None if t.parts == [[0, t.source]] else [part[:] for part in t.parts]
+        )
+        self.studio.tracks[self.scope] = t.data()
+        self.update_clock()
         self.message.setText(
-            f"{len(self.track.parts)} segmentos · {clock(self.track.total())} · Cambios pendientes"
+            f"{len(t.parts)} tramos · {len(t.clips)} audios añadidos · Ctrl+S para guardar proyecto"
         )
 
     def seek_source(self, ms):
+        self.track.position = ms
+        self.track.update()
+        self.update_clock()
+        if self.loaded is None:
+            self.studio.timer.start()
+            return
         self.player.pause()
         self.ended = False
         self.player.setPosition(ms)
@@ -419,22 +339,24 @@ class Editor(QDialog):
             self.player.play()
 
     def tick(self, pos):
-        if self.closing:
+        if self.closing or self.loaded is None:
             return
         t = self.track
         if t.parts:
             t.position = pos
             t.update()
             self.monitor.sync()
-            self.time.setText(
-                clock(t.output_time()) + " / " + clock(t.total()) + "    ·    Origen " + clock(pos)
-            )
             if self.playing() and pos >= t.parts[t.current][1] and not self.ended:
                 self.advance()
+        self.update_clock()
+        if self.playing():
+            self.zoom.ensureVisible(
+                88 + round(t.output_time() * (t.width() - 98) / max(1, t.total())), 30
+            )
         self.draw()
 
     def received(self, frame):
-        if frame.isValid():
+        if self.loaded is not None and frame.isValid():
             self.frame = frame.toImage()
             self.draw()
 
@@ -449,7 +371,7 @@ class Editor(QDialog):
         pix = QPixmap.fromImage(self.frame)
         pos = self.player.position()
         for i, (a, b, words) in enumerate(getattr(self, "cues", [])):
-            if not a <= pos < b:
+            if not self.studio.subs.isChecked() or not a <= pos < b:
                 continue
             if self.playing() and self.active != i:
                 self.active = i
