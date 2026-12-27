@@ -41,3 +41,11 @@ Para crear el inventario que valida la desinstalación, ejecuta después de empa
     python windows/manifest.py files.txt AutoClip.data Programa.data Nvidia.data
 
 Compila la plantilla de Setup.cs con las sumas de los paquetes sustituidas y con windows/Uninstall.cs. Incluye los recursos /resource:files.txt,files.txt y /resource:editor.png,studio.png. El desinstalador verifica las rutas y el contenido antes de retirar los archivos instalados. La opción de limpiar preferencias también elimina el historial y registro compartidos. Las pruebas de mantenimiento usan un directorio temporal propio.
+
+### Registro de Windows
+
+El asistente registra la aplicación en la cuenta actual y comprueba el desinstalador y los accesos antes de confirmar la instalación. Si faltan el registro o el acceso de Inicio, vuelve a ejecutar el instalador y elige Reparar registro.
+
+- El botón Instalar y la opción de consola --install usan el mismo proceso. Esta última crea los dos accesos directos y devuelve cero al terminar correctamente.
+- --verify-install se reserva para extraer una copia aislada y no registra la aplicación. No admite la carpeta habitual de instalación.
+- Para comprobar la instalación actual sin modificarla, ejecuta tests/registration.ps1 en PowerShell.

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Reflection;
 using System.Diagnostics;
@@ -10,16 +10,32 @@ using System.Windows.Forms;
 static class Maintenance {
     const string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\AutoClipStudio-1.4";
     public const string name="Desinstalar AutoClip 1.4.exe";
-    public static void Register(string home){
-        string path=Path.Combine(home,name);
-        using(var reg=Registry.CurrentUser.CreateSubKey(key)){
-            reg.SetValue("DisplayName","AutoClip Studio 1.4");
-            reg.SetValue("DisplayVersion","1.4.0");
-            reg.SetValue("InstallLocation",home);
-            reg.SetValue("DisplayIcon",Path.Combine(home,"AutoClip.exe"));
-            reg.SetValue("UninstallString","\""+path+"\" --uninstall");
-            reg.SetValue("NoModify",1);reg.SetValue("NoRepair",1);
+    static Dictionary<string,string> Values(string home) {
+        return new Dictionary<string,string>{
+            {"DisplayName","AutoClip Studio 1.4"},
+            {"DisplayVersion","1.4.0"},
+            {"InstallLocation",home},
+            {"DisplayIcon",Path.Combine(home,"AutoClip.exe")},
+            {"UninstallString","\""+Path.Combine(home,name)+"\" --uninstall"}
+        };
+    }
+    public static bool Registered(string home) {
+        using(var reg=Registry.CurrentUser.OpenSubKey(key)){
+            if(reg==null)return false;
+            foreach(var pair in Values(home))
+                if(!String.Equals(reg.GetValue(pair.Key) as string,pair.Value,StringComparison.OrdinalIgnoreCase))return false;
+            return Object.Equals(reg.GetValue("NoModify"),1)&&Object.Equals(reg.GetValue("NoRepair"),1);
         }
+    }
+    public static void Register(string home){
+        foreach(string file in new[]{"AutoClip.exe",name,@"runtime\pythonw.exe",@"app\inicio.pyw"})
+            if(!File.Exists(Path.Combine(home,file)))throw new FileNotFoundException("Instalación incompleta. Falta "+file);
+        using(var reg=Registry.CurrentUser.CreateSubKey(key)){
+            foreach(var pair in Values(home))reg.SetValue(pair.Key,pair.Value,RegistryValueKind.String);
+            reg.SetValue("NoModify",1,RegistryValueKind.DWord);
+            reg.SetValue("NoRepair",1,RegistryValueKind.DWord);
+        }
+        if(!Registered(home))throw new IOException("Windows no confirmó el registro de la aplicación.");
     }
     public static void Launch(string home){
         string temp=Path.Combine(Path.GetTempPath(),"AutoClip-remove-"+Guid.NewGuid().ToString("N")+".exe");

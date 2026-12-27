@@ -51,7 +51,15 @@ class Setup : Form {
   Controls.AddRange(new Control[]{desktop,bar,action});
   FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};action.Click+=Run;
   if(remove) RemovalPage();
-  else if(File.Exists(Path.Combine(home,"AutoClip.exe")))Ready("Esta versión ya está instalada.");
+  else if(File.Exists(Path.Combine(home,"AutoClip.exe"))){
+    if(Maintenance.Registered(home) && File.Exists(Path.Combine(home,Maintenance.name)) && File.Exists(Shortcut(Environment.SpecialFolder.Programs)))
+        Ready("Esta versión ya está instalada.");
+    else {
+        headline.Text="Reparar instalación";
+        state.Text="Restablece el registro de Windows y los accesos directos. Se conservarán tus proyectos y ajustes.";
+        action.Text="Reparar registro";
+    }
+  }
  }
  void RemovalPage(){
    Text="Desinstalar AutoClip Studio 1.4";
@@ -127,26 +135,49 @@ class Setup : Form {
   File.Copy(Application.ExecutablePath,Path.Combine(temp,Maintenance.name));
   Directory.Move(temp,target);
  }
- static void Link(string path){
+ static string Shortcut(Environment.SpecialFolder folder){
+  return Path.Combine(Environment.GetFolderPath(folder),"AutoClip Studio 1.4.lnk");
+ }
+ static void Link(Environment.SpecialFolder folder){
+  string path=Shortcut(folder);
+  string target=Path.Combine(home,"AutoClip.exe");
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-  dynamic link=shell.CreateShortcut(Path.Combine(path,"AutoClip Studio 1.4.lnk"));
-  link.TargetPath=Path.Combine(home,"AutoClip.exe");link.WorkingDirectory=home;link.IconLocation=link.TargetPath+",0";link.Save();
+  dynamic link=shell.CreateShortcut(path);
+  link.TargetPath=target;
+  link.WorkingDirectory=home;
+  link.IconLocation=target+",0";
+  link.Save();
+  if(!File.Exists(path)||!String.Equals((string)shell.CreateShortcut(path).TargetPath,target,StringComparison.OrdinalIgnoreCase))
+    throw new IOException("No se pudo comprobar el acceso directo en "+path);
+ }
+ static void Complete(bool desktop){
+  Maintenance.Register(home);
+  Link(Environment.SpecialFolder.Programs);
+  if(desktop)Link(Environment.SpecialFolder.DesktopDirectory);
+ }
+ static void ExtractIfNeeded(Action<int,string> notify){
+  if(!File.Exists(Path.Combine(home,"AutoClip.exe")))Install(home,notify);
  }
  async void Run(object s,EventArgs e){
   try{
    if(finished){Process.Start(Path.Combine(home,"AutoClip.exe"));Close();return;}
    step.Text="02    /    INSTALACIÓN";headline.Text="Preparando tu editor";bar.Visible=true;busy=true;action.Enabled=false;desktop.Enabled=false;
-   await Task.Run(()=>Install(home,Notify));
+   await Task.Run(()=>ExtractIfNeeded(Notify));
+   state.Text="Registrando AutoClip en Windows…";
+   Complete(desktop.Checked);
    Ready("Instalación completa. Ya puedes abrir AutoClip Studio.");
-   Maintenance.Register(home);
-   Link(Environment.GetFolderPath(Environment.SpecialFolder.Programs));
-   if(desktop.Checked)Link(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+
   }catch(Exception err){if(!finished){headline.Text="Revisa la instalación";action.Text="Reintentar";}state.Text=(finished?"Aplicación instalada. Revisa el acceso directo. ":"")+err.Message;}
   finally{busy=false;action.Enabled=true;desktop.Enabled=true;}
  }
  [STAThread] static int Main(string[] args){
+  if(args.Length==1 && args[0]=="--install"){
+    try {ExtractIfNeeded((n,t)=>{});Complete(true);return 0;}
+    catch(Exception err){Console.Error.WriteLine(err.Message);return 1;}
+  }
   if(args.Length==2 && args[0]=="--verify-install"){
    string path=Path.GetFullPath(args[1]);
+   if(String.Equals(path.TrimEnd(Path.DirectorySeparatorChar),home,StringComparison.OrdinalIgnoreCase))return 2;
    try{Install(path,(n,t)=>{});return 0;}catch(Exception e){File.WriteAllText(path+".log",e.ToString());return 1;}
   }
   Application.EnableVisualStyles();
