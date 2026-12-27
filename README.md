@@ -2,6 +2,8 @@
 
 Editor local de vídeo para Windows x64. El visor, los ajustes de estilo, el texto, la mezcla de voz y la línea de tiempo comparten una ventana. El sistema reconoce varios idiomas, con subtítulos y doblaje en ambas direcciones entre inglés y español. [Guía del editor](app/LEEME.md).
 
+**Alcance de esta publicación.** Puedes consultar el código, las pruebas y las capturas del editor. Para ejecutar la aplicación se necesita un paquete privado de dependencias. El repositorio no incluye el instalador compilado, las bibliotecas, los modelos ni las voces.
+
 ![Espacio de edición](editor.png)
 
 ## Módulos
@@ -30,7 +32,7 @@ Para comprobar el editor y la exportación en una sesión de prueba usa los sigu
 
 El instalador utiliza windows/Setup.cs como plantilla. DATAHASH, APPHASH y GPUHASH se sustituyen por las sumas SHA-256 de AutoClip.data, Programa.data y el complemento opcional Nvidia.data en mayúsculas antes de compilar. Programa.data es un ZIP con AutoClip.exe y app/. No se incluyen binarios de distribución.
 
-Consulta la [guía de edición](app/LEEME.md) y las [dependencias](THIRD_PARTY.md). Versión de prueba interna. No se ha elegido una licencia de publicación.
+Consulta la [guía de edición](app/LEEME.md) y las [dependencias](THIRD_PARTY.md). El código y los recursos propios se publican para consulta, sin una licencia de código abierto. Los componentes externos conservan sus respectivas licencias. Antes de distribuir una compilación hay que revisar sus condiciones y avisos.
 
 
 

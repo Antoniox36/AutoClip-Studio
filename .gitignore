@@ -9,3 +9,23 @@ __pycache__/
 runtime/
 assets/
 dist/
+
+# Local credentials and private material
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+.venv/
+*.sqlite*
+*.db
+*.srt
+*.vtt
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.zip
+*.onnx
+*.safetensors
