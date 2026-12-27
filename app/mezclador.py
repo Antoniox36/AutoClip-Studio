@@ -1,79 +1,190 @@
-from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QComboBox,QSpinBox,
-    QDoubleSpinBox,QCheckBox,QPushButton,QLineEdit,QFileDialog)
-from PySide6.QtCore import QThread,Signal,QUrl
-from PySide6.QtMultimedia import QAudioOutput,QMediaPlayer
-from sonido import VOICES,speak,WORK
-from pathlib import Path
 import tempfile
+from pathlib import Path
+
+from PySide6.QtCore import QThread, QUrl, Signal
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+)
+
+from recursos import WORK
+from sonido import VOICES, speak
+
 
 class TestVoice(QThread):
-    ready=Signal(object)
+    ready = Signal(object)
+
     def run(self):
-        try:self.ready.emit(speak(*self.args))
-        except Exception as e:self.ready.emit(e)
+        try:
+            self.ready.emit(speak(*self.args))
+        except Exception as e:
+            self.ready.emit(e)
+
 
 class Mixer(QDialog):
-    def __init__(self,parent):
+    def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle('AutoClip · Sonido y título')
-        self.resize(590,510)
-        self.setStyleSheet('QSpinBox,QLineEdit{background:#252939;border:1px solid #383e50;border-radius:7px;padding:8px}')
-        self.player=QMediaPlayer(self);self.audio=QAudioOutput(self);self.player.setAudioOutput(self.audio)
-        self.tmp=tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.busy=False
-        v,s,vol,self.path,bg,clean,title=parent.sound
-        l=QVBoxLayout(self);l.setContentsMargins(22,20,22,20);l.setSpacing(12)
-        def label(txt,kind='dim'):
-            w=QLabel(txt);w.setObjectName(kind);w.setWordWrap(True);l.addWidget(w);return w
+        self.setWindowTitle("AutoClip · Sonido y título")
+        self.resize(590, 510)
+        self.setStyleSheet(
+            "QSpinBox,QLineEdit{background:#252939;border:1px solid #383e50;border-radius:7px;padding:8px}"
+        )
+        self.player = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)
+        self.player.setAudioOutput(self.audio)
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.busy = False
+        v, s, vol, self.path, bg, clean, title = parent.sound
+        l = QVBoxLayout(self)
+        l.setContentsMargins(22, 20, 22, 20)
+        l.setSpacing(12)
+
+        def label(txt, kind="dim"):
+            w = QLabel(txt)
+            w.setObjectName(kind)
+            w.setWordWrap(True)
+            l.addWidget(w)
+            return w
+
         def row():
-            r=QHBoxLayout();l.addLayout(r);return r
-        def btn(r,txt,fn):
-            b=QPushButton(txt);b.setAutoDefault(False);b.clicked.connect(fn);r.addWidget(b);return b
-        def gain(r,txt,val,limit):
-            r.addWidget(QLabel(txt));w=QSpinBox();w.setRange(0,limit);w.setSuffix(' %');w.setValue(val);r.addWidget(w);return w
-        label('Voz y mezcla','brand')
-        label('La narración reemplaza el audio original. Sin guion se conserva el sonido del vídeo.')
-        r=row();self.voice=QComboBox();self.voice.addItems(list(VOICES));self.voice.setCurrentIndex(list(VOICES.values()).index(v));r.addWidget(self.voice,1)
-        self.speed=QDoubleSpinBox();self.speed.setRange(.8,1.25);self.speed.setSingleStep(.05);self.speed.setValue(s);self.speed.setSuffix(' ×');r.addWidget(self.speed)
-        self.voice.currentTextChanged.connect(self.enable);self.enable()
-        r=row();self.listen=btn(r,'Escuchar voz',self.test);btn(r,'Detener',self.player.stop)
-        self.level=gain(r,'Voz o pista original',vol,180)
-        self.info=label('La prueba usa el guion actual o una frase de ejemplo.','tag')
-        self.clean=QCheckBox('Reducir ruido constante del audio original');self.clean.setChecked(clean);l.addWidget(self.clean)
-        label('Música de fondo','title')
-        r=row();btn(r,'Elegir archivo',self.pick);btn(r,'Órbita',lambda:self.music(str(WORK/'orbit.wav')));btn(r,'Quitar',lambda:self.music(''))
-        self.bg=gain(r,'Nivel',bg,100)
-        self.track=label('');self.music(self.path)
-        label('Título de apertura · hasta 4,2 segundos','title')
-        self.title=QLineEdit(title);self.title.setMaxLength(58);self.title.setPlaceholderText('Opcional · máximo 58 caracteres');l.addWidget(self.title)
-        r=row();r.addStretch();btn(r,'Cancelar',self.reject);self.ok=btn(r,'Aplicar',self.save);self.ok.setObjectName('primary')
+            r = QHBoxLayout()
+            l.addLayout(r)
+            return r
+
+        def btn(r, txt, fn):
+            b = QPushButton(txt)
+            b.setAutoDefault(False)
+            b.clicked.connect(fn)
+            r.addWidget(b)
+            return b
+
+        def gain(r, txt, val, limit):
+            r.addWidget(QLabel(txt))
+            w = QSpinBox()
+            w.setRange(0, limit)
+            w.setSuffix(" %")
+            w.setValue(val)
+            r.addWidget(w)
+            return w
+
+        label("Voz y mezcla", "brand")
+        label(
+            "La narración reemplaza el audio original. Sin guion se conserva el sonido del vídeo."
+        )
+        r = row()
+        self.voice = QComboBox()
+        self.voice.addItems(list(VOICES))
+        self.voice.setCurrentIndex(list(VOICES.values()).index(v))
+        r.addWidget(self.voice, 1)
+        self.speed = QDoubleSpinBox()
+        self.speed.setRange(0.8, 1.25)
+        self.speed.setSingleStep(0.05)
+        self.speed.setValue(s)
+        self.speed.setSuffix(" ×")
+        r.addWidget(self.speed)
+        self.voice.currentTextChanged.connect(self.enable)
+        self.enable()
+        r = row()
+        self.listen = btn(r, "Escuchar voz", self.test)
+        btn(r, "Detener", self.player.stop)
+        self.level = gain(r, "Voz o pista original", vol, 180)
+        self.info = label("La prueba usa el guion actual o una frase de ejemplo.", "tag")
+        self.clean = QCheckBox("Reducir ruido constante del audio original")
+        self.clean.setChecked(clean)
+        l.addWidget(self.clean)
+        label("Música de fondo", "title")
+        r = row()
+        btn(r, "Elegir archivo", self.pick)
+        btn(r, "Órbita", lambda: self.music(str(WORK / "orbit.wav")))
+        btn(r, "Quitar", lambda: self.music(""))
+        self.bg = gain(r, "Nivel", bg, 100)
+        self.track = label("")
+        self.music(self.path)
+        label("Título de apertura · hasta 4,2 segundos", "title")
+        self.title = QLineEdit(title)
+        self.title.setMaxLength(58)
+        self.title.setPlaceholderText("Opcional · máximo 58 caracteres")
+        l.addWidget(self.title)
+        r = row()
+        r.addStretch()
+        btn(r, "Cancelar", self.reject)
+        self.ok = btn(r, "Aplicar", self.save)
+        self.ok.setObjectName("primary")
+
     def enable(self):
-        self.speed.setEnabled(VOICES[self.voice.currentText()]!='sabina')
-    def music(self,path):
-        self.path=path;self.track.setText(Path(path).name if path else 'Sin música')
+        self.speed.setEnabled(VOICES[self.voice.currentText()] != "sabina")
+
+    def music(self, path):
+        self.path = path
+        self.track.setText(Path(path).name if path else "Sin música")
+
     def pick(self):
-        path=QFileDialog.getOpenFileName(self,'Elegir música','','Audio (*.mp3 *.flac *.m4a *.wav *.ogg *.aac)')[0]
-        if path:self.music(path)
+        path = QFileDialog.getOpenFileName(
+            self, "Elegir música", "", "Audio (*.mp3 *.flac *.m4a *.wav *.ogg *.aac)"
+        )[0]
+        if path:
+            self.music(path)
+
     def test(self):
         self.player.stop()
-        text=self.parent().script.toPlainText().strip() or '¿Cómo se ve una aurora desde el espacio? Mira el horizonte.'
-        self.worker=TestVoice(self)
-        self.worker.args=(text,VOICES[self.voice.currentText()],self.speed.value())
-        self.busy=True;self.listen.setEnabled(False);self.ok.setEnabled(False)
-        self.info.setText('Generando voz en este equipo…')
-        self.worker.ready.connect(self.play);self.worker.start()
-    def play(self,result):
-        self.worker.wait();self.busy=False;self.listen.setEnabled(True);self.ok.setEnabled(True)
-        if isinstance(result,Exception):self.info.setText(str(result)[-170:]);return
-        audio,seconds,_=result
-        path=Path(self.tmp.name)/f'{id(audio)}.wav'
-        if not path.exists():path.write_bytes(audio)
+        text = (
+            self.parent().script.toPlainText().strip()
+            or "¿Cómo se ve una aurora desde el espacio? Mira el horizonte."
+        )
+        self.worker = TestVoice(self)
+        self.worker.args = (text, VOICES[self.voice.currentText()], self.speed.value())
+        self.busy = True
+        self.listen.setEnabled(False)
+        self.ok.setEnabled(False)
+        self.info.setText("Generando voz en este equipo…")
+        self.worker.ready.connect(self.play)
+        self.worker.start()
+
+    def play(self, result):
+        self.worker.wait()
+        self.busy = False
+        self.listen.setEnabled(True)
+        self.ok.setEnabled(True)
+        if isinstance(result, Exception):
+            self.info.setText(str(result)[-170:])
+            return
+        audio, seconds, _ = result
+        path = Path(self.tmp.name) / f"{id(audio)}.wav"
+        if not path.exists():
+            path.write_bytes(audio)
         self.player.setSource(QUrl.fromLocalFile(str(path)))
         self.player.play()
-        self.info.setText(f'Voz · {seconds:.1f} s'+(' · amplía el recorte' if seconds>self.parent().length.value() else ''))
+        self.info.setText(
+            f"Voz · {seconds:.1f} s"
+            + (" · amplía el recorte" if seconds > self.parent().length.value() else "")
+        )
+
     def save(self):
-        self.config=(VOICES[self.voice.currentText()],self.speed.value(),self.level.value(),self.path,self.bg.value(),self.clean.isChecked(),self.title.text().strip())
+        self.config = (
+            VOICES[self.voice.currentText()],
+            self.speed.value(),
+            self.level.value(),
+            self.path,
+            self.bg.value(),
+            self.clean.isChecked(),
+            self.title.text().strip(),
+        )
         self.accept()
-    def done(self,n):
-        if self.busy:return
-        self.player.stop();self.player.setSource(QUrl());self.tmp.cleanup();super().done(n)
+
+    def done(self, n):
+        if self.busy:
+            return
+        self.player.stop()
+        self.player.setSource(QUrl())
+        self.tmp.cleanup()
+        super().done(n)
